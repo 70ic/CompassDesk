@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>CompassDesk.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Core\CompassDesk.Contracts\CompassDesk.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Core\CompassDesk.Diagnostics\CompassDesk.Diagnostics.csproj" />
+    <ProjectReference Include="..\..\src\Core\CompassDesk.Core\CompassDesk.Core.csproj" />
+    <ProjectReference Include="..\..\src\Modules\CompassDesk.Module.Reminders\CompassDesk.Module.Reminders.csproj" />
+    <ProjectReference Include="..\..\src\Modules\CompassDesk.Module.Focus\CompassDesk.Module.Focus.csproj" />
+    <ProjectReference Include="..\..\src\Modules\CompassDesk.Module.Wayfinder\CompassDesk.Module.Wayfinder.csproj" />
+    <ProjectReference Include="..\..\plugins\CompassDesk.Plugin.QuickGuide\CompassDesk.Plugin.QuickGuide.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+    </ProjectReference>
+  </ItemGroup>
+</Project>

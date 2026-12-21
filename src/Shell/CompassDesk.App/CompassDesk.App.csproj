@@ -1,0 +1,84 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>CompassDesk.App</RootNamespace>
+    <AssemblyName>CompassDesk.App</AssemblyName>
+    <Description>CompassDesk α0.2 模块化桌面工作台本体（本体模块与用户模块均从 plugins/ 动态加载）</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\Core\CompassDesk.Contracts\CompassDesk.Contracts.csproj" />
+    <ProjectReference Include="..\..\Core\CompassDesk.Diagnostics\CompassDesk.Diagnostics.csproj" />
+    <ProjectReference Include="..\..\Core\CompassDesk.Core\CompassDesk.Core.csproj" />
+    <!-- 仅作为构建顺序与产物源，不将模块 DLL 静态引用或拷贝至根目录；全部部署至 plugins\ 下 -->
+    <ProjectReference Include="..\..\Modules\CompassDesk.Module.Wayfinder\CompassDesk.Module.Wayfinder.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+      <GlobalPropertiesToRemove>RuntimeIdentifier;SelfContained</GlobalPropertiesToRemove>
+    </ProjectReference>
+    <ProjectReference Include="..\..\Modules\CompassDesk.Module.Reminders\CompassDesk.Module.Reminders.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+      <GlobalPropertiesToRemove>RuntimeIdentifier;SelfContained</GlobalPropertiesToRemove>
+    </ProjectReference>
+    <ProjectReference Include="..\..\Modules\CompassDesk.Module.Focus\CompassDesk.Module.Focus.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+      <GlobalPropertiesToRemove>RuntimeIdentifier;SelfContained</GlobalPropertiesToRemove>
+    </ProjectReference>
+    <ProjectReference Include="..\..\..\plugins\CompassDesk.Plugin.QuickGuide\CompassDesk.Plugin.QuickGuide.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+      <GlobalPropertiesToRemove>RuntimeIdentifier;SelfContained</GlobalPropertiesToRemove>
+    </ProjectReference>
+  </ItemGroup>
+
+  <Target Name="_CopyPluginsAndDocsTo">
+    <PropertyGroup>
+      <_WayfinderOut>$(MSBuildProjectDirectory)\..\..\Modules\CompassDesk.Module.Wayfinder\bin\$(Configuration)\net8.0</_WayfinderOut>
+      <_RemindersOut>$(MSBuildProjectDirectory)\..\..\Modules\CompassDesk.Module.Reminders\bin\$(Configuration)\net8.0</_RemindersOut>
+      <_FocusOut>$(MSBuildProjectDirectory)\..\..\Modules\CompassDesk.Module.Focus\bin\$(Configuration)\net8.0</_FocusOut>
+      <_QuickGuideOut>$(MSBuildProjectDirectory)\..\..\..\plugins\CompassDesk.Plugin.QuickGuide\bin\$(Configuration)\net8.0</_QuickGuideOut>
+      <_TutorialSrc>$(MSBuildProjectDirectory)\..\..\..\docs\tutorial.html</_TutorialSrc>
+    </PropertyGroup>
+
+    <MakeDir Directories="$(_TargetRoot)plugins\CompassDesk.Module.Wayfinder;$(_TargetRoot)plugins\CompassDesk.Module.Reminders;$(_TargetRoot)plugins\CompassDesk.Module.Focus;$(_TargetRoot)plugins\QuickGuide" />
+
+    <ItemGroup>
+      <_WayfinderFiles Include="$(_WayfinderOut)\CompassDesk.Module.Wayfinder.dll" Condition="Exists('$(_WayfinderOut)\CompassDesk.Module.Wayfinder.dll')" />
+      <_WayfinderFiles Include="$(_WayfinderOut)\CompassDesk.Module.Wayfinder.pdb" Condition="Exists('$(_WayfinderOut)\CompassDesk.Module.Wayfinder.pdb')" />
+      <_WayfinderFiles Include="$(_WayfinderOut)\CompassDesk.Module.Wayfinder.deps.json" Condition="Exists('$(_WayfinderOut)\CompassDesk.Module.Wayfinder.deps.json')" />
+      <_WayfinderFiles Include="$(_WayfinderOut)\plugin.json" Condition="Exists('$(_WayfinderOut)\plugin.json')" />
+
+      <_RemindersFiles Include="$(_RemindersOut)\CompassDesk.Module.Reminders.dll" Condition="Exists('$(_RemindersOut)\CompassDesk.Module.Reminders.dll')" />
+      <_RemindersFiles Include="$(_RemindersOut)\CompassDesk.Module.Reminders.pdb" Condition="Exists('$(_RemindersOut)\CompassDesk.Module.Reminders.pdb')" />
+      <_RemindersFiles Include="$(_RemindersOut)\CompassDesk.Module.Reminders.deps.json" Condition="Exists('$(_RemindersOut)\CompassDesk.Module.Reminders.deps.json')" />
+      <_RemindersFiles Include="$(_RemindersOut)\plugin.json" Condition="Exists('$(_RemindersOut)\plugin.json')" />
+
+      <_FocusFiles Include="$(_FocusOut)\CompassDesk.Module.Focus.dll" Condition="Exists('$(_FocusOut)\CompassDesk.Module.Focus.dll')" />
+      <_FocusFiles Include="$(_FocusOut)\CompassDesk.Module.Focus.pdb" Condition="Exists('$(_FocusOut)\CompassDesk.Module.Focus.pdb')" />
+      <_FocusFiles Include="$(_FocusOut)\CompassDesk.Module.Focus.deps.json" Condition="Exists('$(_FocusOut)\CompassDesk.Module.Focus.deps.json')" />
+      <_FocusFiles Include="$(_FocusOut)\plugin.json" Condition="Exists('$(_FocusOut)\plugin.json')" />
+
+      <_QuickGuideFiles Include="$(_QuickGuideOut)\CompassDesk.Plugin.QuickGuide.dll" Condition="Exists('$(_QuickGuideOut)\CompassDesk.Plugin.QuickGuide.dll')" />
+      <_QuickGuideFiles Include="$(_QuickGuideOut)\CompassDesk.Plugin.QuickGuide.pdb" Condition="Exists('$(_QuickGuideOut)\CompassDesk.Plugin.QuickGuide.pdb')" />
+      <_QuickGuideFiles Include="$(_QuickGuideOut)\CompassDesk.Plugin.QuickGuide.deps.json" Condition="Exists('$(_QuickGuideOut)\CompassDesk.Plugin.QuickGuide.deps.json')" />
+      <_QuickGuideFiles Include="$(_QuickGuideOut)\plugin.json" Condition="Exists('$(_QuickGuideOut)\plugin.json')" />
+    </ItemGroup>
+
+    <Copy SourceFiles="@(_WayfinderFiles)" DestinationFolder="$(_TargetRoot)plugins\CompassDesk.Module.Wayfinder" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_RemindersFiles)" DestinationFolder="$(_TargetRoot)plugins\CompassDesk.Module.Reminders" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_FocusFiles)" DestinationFolder="$(_TargetRoot)plugins\CompassDesk.Module.Focus" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_QuickGuideFiles)" DestinationFolder="$(_TargetRoot)plugins\QuickGuide" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(_TutorialSrc)" DestinationFolder="$(_TargetRoot)" SkipUnchangedFiles="true" Condition="Exists('$(_TutorialSrc)')" />
+  </Target>
+
+  <Target Name="DeployPluginsOnBuild" AfterTargets="Build">
+    <MSBuild Projects="$(MSBuildProjectFile)" Targets="_CopyPluginsAndDocsTo" Properties="_TargetRoot=$(OutputPath);Configuration=$(Configuration)" />
+  </Target>
+
+  <Target Name="DeployPluginsOnPublish" AfterTargets="Publish">
+    <MSBuild Projects="$(MSBuildProjectFile)" Targets="_CopyPluginsAndDocsTo" Properties="_TargetRoot=$(PublishDir);Configuration=$(Configuration)" />
+  </Target>
+</Project>

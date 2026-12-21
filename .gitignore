@@ -1,0 +1,30 @@
+# .NET / C# build outputs
+bin/
+obj/
+TestResults/
+*.nupkg
+*.snupkg
+*.dll
+*.exe
+*.pdb
+
+# Visual Studio / IDE
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# CompassDesk runtime data & logs
+data/
+logs/
+*.log
+*.clef
+*.tmp
+
+# OS generated files
+Thumbs.db
+Desktop.ini
+.DS_Store

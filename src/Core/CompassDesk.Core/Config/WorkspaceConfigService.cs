@@ -1,0 +1,259 @@
+using CompassDesk.Contracts.Abstractions;
+using CompassDesk.Contracts.Events;
+using CompassDesk.Contracts.Models;
+using CompassDesk.Contracts.Storage;
+using Serilog;
+
+namespace CompassDesk.Core.Config;
+
+public sealed class WorkspaceConfigService : IWorkspaceConfigService
+{
+    private readonly string _configPath;
+    private readonly IEventBus _eventBus;
+    private readonly ILogger _logger;
+    private readonly object _lock = new();
+    private WorkspaceConfig _current;
+
+    public string DataDirectory { get; }
+
+    public WorkspaceConfig Current
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _current.Clone();
+            }
+        }
+    }
+
+    public WorkspaceConfigService(string dataDirectory, IEventBus eventBus, ILogger logger)
+    {
+        DataDirectory = Path.GetFullPath(dataDirectory);
+        Directory.CreateDirectory(DataDirectory);
+        _configPath = Path.Combine(DataDirectory, "config.json");
+        _eventBus = eventBus;
+        _logger = logger;
+        _current = CreateDefaultConfig();
+    }
+
+    public async Task LoadAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            var loaded = await JsonFileStore.LoadAsync<WorkspaceConfig>(_configPath, ct).ConfigureAwait(false);
+            if (loaded is null)
+            {
+                lock (_lock)
+                {
+                    _current = CreateDefaultConfig();
+                }
+                await SaveAsync(ct).ConfigureAwait(false);
+                _logger.Information("首次启动，已生成默认模块化工作区配置: {Path}", _configPath);
+                return;
+            }
+
+            var migrated = MigrateFromLegacyIfNeeded(loaded);
+            EnsureRequiredDefaults(loaded);
+            lock (_lock)
+            {
+                _current = loaded;
+            }
+
+            if (migrated)
+            {
+                await SaveAsync(ct).ConfigureAwait(false);
+                _logger.Information("已自动将 α0.1 旧版分区配置迁移为 α0.2 模块配置 (ModulePreferences)。");
+            }
+
+            _logger.Information("已加载工作区配置: 主题={Theme} 日志级别={Level} 模块偏好数={Modules} 索引目录数={Roots}",
+                loaded.Theme, loaded.MinimumLogLevel, loaded.ModulePreferences.Count, loaded.WayfinderRoots.Count);
+        }
+        catch (Exception ex)
+        {
+            _logger.Error(ex, "读取配置文件 {Path} 失败，将回退至默认配置。", _configPath);
+            lock (_lock)
+            {
+                _current = CreateDefaultConfig();
+            }
+        }
+    }
+
+    public async Task SaveAsync(CancellationToken ct = default)
+    {
+        WorkspaceConfig snapshot;
+        lock (_lock)
+        {
+            snapshot = _current.Clone();
+        }
+
+        await JsonFileStore.SaveAsync(_configPath, snapshot, ct).ConfigureAwait(false);
+        _eventBus.Publish(new ConfigChangedEvent(snapshot));
+    }
+
+    public async Task UpdateAsync(Action<WorkspaceConfig> mutator, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(mutator);
+        lock (_lock)
+        {
+            mutator(_current);
+            EnsureRequiredDefaults(_current);
+        }
+
+        await SaveAsync(ct).ConfigureAwait(false);
+    }
+
+    public static WorkspaceConfig CreateDefaultConfig()
+    {
+        var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+
+        var roots = new List<WayfinderIndexRoot>();
+        if (!string.IsNullOrWhiteSpace(desktop) && Directory.Exists(desktop))
+        {
+            roots.Add(new WayfinderIndexRoot
+            {
+                Id = "root.desktop",
+                DisplayName = "我的桌面",
+                RootPath = desktop,
+                MaxDepth = 2,
+                Enabled = true
+            });
+        }
+
+        if (!string.IsNullOrWhiteSpace(documents) && Directory.Exists(documents))
+        {
+            roots.Add(new WayfinderIndexRoot
+            {
+                Id = "root.documents",
+                DisplayName = "我的文档",
+                RootPath = documents,
+                MaxDepth = 2,
+                Enabled = true
+            });
+        }
+
+        return new WorkspaceConfig
+        {
+            Theme = AppThemeMode.Dark,
+            AccentHex = "#3B82F6",
+            DefaultModuleId = "module.overview",
+            ReminderCheckIntervalSeconds = 5,
+            MinimumLogLevel = "Information",
+            ActiveFocusPresetId = "preset.pomodoro",
+            FocusPresets = CreateDefaultFocusPresets(),
+            ModulePreferences = CreateDefaultModulePreferences(),
+            WayfinderRoots = roots
+        };
+    }
+
+    private static bool MigrateFromLegacyIfNeeded(WorkspaceConfig cfg)
+    {
+        if (cfg.ZonePreferences is not { Count: > 0 } || cfg.ModulePreferences.Count > 0)
+        {
+            return false;
+        }
+
+        cfg.ModulePreferences = cfg.ZonePreferences
+            .Select(z => new ModulePreference
+            {
+                ModuleId = z.ZoneId.StartsWith("zone.", StringComparison.OrdinalIgnoreCase)
+                    ? "module." + z.ZoneId["zone.".Length..]
+                    : z.ZoneId,
+                Enabled = z.Enabled,
+                Order = z.Order
+            })
+            .ToList();
+        cfg.ZonePreferences = null;
+
+        if (cfg.DefaultModuleId.StartsWith("zone.", StringComparison.OrdinalIgnoreCase))
+        {
+            cfg.DefaultModuleId = "module." + cfg.DefaultModuleId["zone.".Length..];
+        }
+
+        return true;
+    }
+
+    private static List<FocusPreset> CreateDefaultFocusPresets() => new()
+    {
+        new FocusPreset
+        {
+            Id = "preset.pomodoro",
+            Name = "经典番茄 (25/5)",
+            FocusMinutes = 25,
+            ShortBreakMinutes = 5,
+            LongBreakMinutes = 15,
+            CyclesBeforeLongBreak = 4,
+            SuppressReminderPopups = true
+        },
+        new FocusPreset
+        {
+            Id = "preset.deepwork",
+            Name = "深度心流 (50/10)",
+            FocusMinutes = 50,
+            ShortBreakMinutes = 10,
+            LongBreakMinutes = 20,
+            CyclesBeforeLongBreak = 2,
+            SuppressReminderPopups = true
+        },
+        new FocusPreset
+        {
+            Id = "preset.sprint",
+            Name = "快速冲刺 (15/3)",
+            FocusMinutes = 15,
+            ShortBreakMinutes = 3,
+            LongBreakMinutes = 10,
+            CyclesBeforeLongBreak = 4,
+            SuppressReminderPopups = false
+        }
+    };
+
+    private static List<ModulePreference> CreateDefaultModulePreferences() => new()
+    {
+        new() { ModuleId = "module.overview", Enabled = true, Order = 0 },
+        new() { ModuleId = "module.reminders", Enabled = true, Order = 1 },
+        new() { ModuleId = "module.focus", Enabled = true, Order = 2 },
+        new() { ModuleId = "module.wayfinder", Enabled = true, Order = 3 },
+        new() { ModuleId = "module.plugins", Enabled = true, Order = 4 },
+        new() { ModuleId = "module.modules", Enabled = true, Order = 5 },
+        new() { ModuleId = "module.diagnostics", Enabled = true, Order = 6 },
+        new() { ModuleId = "module.settings", Enabled = true, Order = 7 }
+    };
+
+    private static void EnsureRequiredDefaults(WorkspaceConfig cfg)
+    {
+        if (cfg.ReminderCheckIntervalSeconds < 1)
+        {
+            cfg.ReminderCheckIntervalSeconds = 5;
+        }
+
+        if (cfg.FocusPresets.Count == 0)
+        {
+            cfg.FocusPresets = CreateDefaultFocusPresets();
+        }
+
+        if (string.IsNullOrWhiteSpace(cfg.ActiveFocusPresetId) ||
+            cfg.FocusPresets.All(p => p.Id != cfg.ActiveFocusPresetId))
+        {
+            cfg.ActiveFocusPresetId = cfg.FocusPresets[0].Id;
+        }
+
+        foreach (var def in CreateDefaultModulePreferences())
+        {
+            if (cfg.ModulePreferences.All(m => !string.Equals(m.ModuleId, def.ModuleId, StringComparison.OrdinalIgnoreCase)))
+            {
+                cfg.ModulePreferences.Add(def);
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(cfg.DefaultModuleId))
+        {
+            cfg.DefaultModuleId = "module.overview";
+        }
+
+        if (string.IsNullOrWhiteSpace(cfg.MinimumLogLevel))
+        {
+            cfg.MinimumLogLevel = "Information";
+        }
+    }
+}

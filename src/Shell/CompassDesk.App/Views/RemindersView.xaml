@@ -1,0 +1,101 @@
+<UserControl x:Class="CompassDesk.App.Views.RemindersView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid Margin="0,0,4,0">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <DockPanel Grid.Row="0" Margin="0,0,0,12">
+      <StackPanel DockPanel.Dock="Left">
+        <TextBlock Text="日常提醒" Style="{StaticResource SectionTitleStyle}" />
+        <TextBlock Text="支持一次性与周期性提醒（每日/工作日/每周）、优先级标记、延后 10 分钟，并自动同步至指路搜索。" Style="{StaticResource MutedTextStyle}" />
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+        <TextBlock Text="筛选：" VerticalAlignment="Center" Margin="0,0,6,0" Style="{StaticResource MutedTextStyle}" />
+        <ComboBox ItemsSource="{Binding FilterOptions}" SelectedItem="{Binding FilterMode}"
+                  Style="{StaticResource ModernComboBoxStyle}" Width="120" />
+      </StackPanel>
+    </DockPanel>
+
+    <!-- 新建提醒卡片 -->
+    <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+      <StackPanel>
+        <TextBlock Text="快速添加提醒" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,10" />
+        <Grid Margin="0,0,0,8">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="2*" />
+            <ColumnDefinition Width="10" />
+            <ColumnDefinition Width="1.2*" />
+            <ColumnDefinition Width="10" />
+            <ColumnDefinition Width="100" />
+            <ColumnDefinition Width="10" />
+            <ColumnDefinition Width="120" />
+            <ColumnDefinition Width="10" />
+            <ColumnDefinition Width="110" />
+          </Grid.ColumnDefinitions>
+          <TextBox Grid.Column="0" Text="{Binding NewTitle, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" ToolTip="提醒标题" />
+          <DatePicker Grid.Column="2" SelectedDate="{Binding NewDate}" VerticalAlignment="Center" />
+          <TextBox Grid.Column="4" Text="{Binding NewTime}" Style="{StaticResource ModernTextBoxStyle}" ToolTip="时间 (HH:mm)" />
+          <ComboBox Grid.Column="6" ItemsSource="{Binding RepeatRules}" SelectedItem="{Binding NewRepeatRule}" Style="{StaticResource ModernComboBoxStyle}" ToolTip="重复规则" />
+          <ComboBox Grid.Column="8" ItemsSource="{Binding Priorities}" SelectedItem="{Binding NewPriority}" Style="{StaticResource ModernComboBoxStyle}" ToolTip="优先级" />
+        </Grid>
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="2*" />
+            <ColumnDefinition Width="10" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="10" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <TextBox Grid.Column="0" Text="{Binding NewDescription, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" ToolTip="备注说明（可选）" />
+          <TextBox Grid.Column="2" Text="{Binding NewTags, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" ToolTip="标签，用逗号分隔（可选）" />
+          <Button Grid.Column="4" Content="+ 添加提醒" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding AddReminderCommand}" />
+        </Grid>
+      </StackPanel>
+    </Border>
+
+    <TextBlock Grid.Row="2" Text="{Binding StatusMessage}" Foreground="{DynamicResource InfoBrush}" Margin="2,0,0,8" FontSize="12" />
+
+    <!-- 提醒列表 -->
+    <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
+      <ItemsControl ItemsSource="{Binding Items}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,10" Padding="14">
+              <DockPanel>
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                  <Button Content="延后 10m" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0"
+                          Command="{Binding DataContext.SnoozeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="{Binding}" />
+                  <Button Content="完成 / 切换" Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,6,0"
+                          Command="{Binding DataContext.ToggleCompleteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="{Binding}" />
+                  <Button Content="删除" Style="{StaticResource DangerButtonStyle}"
+                          Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="{Binding}" />
+                </StackPanel>
+                <StackPanel>
+                  <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                    <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" Margin="0,0,10,0" />
+                    <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="4" Padding="6,2" Margin="0,0,6,0">
+                      <TextBlock Text="{Binding Priority}" FontSize="11" Foreground="{DynamicResource AccentBrush}" />
+                    </Border>
+                    <Border Background="{DynamicResource CardBrush}" CornerRadius="4" Padding="6,2" Margin="0,0,6,0">
+                      <TextBlock Text="{Binding RepeatRule}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </Border>
+                    <TextBlock Text="{Binding DueAt, StringFormat=到期: {0:yyyy-MM-dd HH:mm}}" FontSize="12" Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <TextBlock Text="{Binding Description}" Style="{StaticResource MutedTextStyle}" />
+                </StackPanel>
+              </DockPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

@@ -1,0 +1,64 @@
+<UserControl x:Class="CompassDesk.App.Views.DiagnosticsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid Margin="0,0,4,0">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <DockPanel Grid.Row="0" Margin="0,0,0,12">
+      <StackPanel DockPanel.Dock="Left">
+        <TextBlock Text="日志排查（Serilog）" Style="{StaticResource SectionTitleStyle}" />
+        <TextBlock Text="{Binding LogDirectory, StringFormat=滚动文本(.log)与结构化 JSON(.clef)输出目录：{0}}" Style="{StaticResource MutedTextStyle}" />
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+        <Button Content="生成测试日志" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0" Command="{Binding EmitTestLogsCommand}" />
+        <Button Content="导出诊断报告" Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,6,0" Command="{Binding ExportReportCommand}" />
+        <Button Content="打开日志目录" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding OpenLogFolderCommand}" />
+      </StackPanel>
+    </DockPanel>
+
+    <!-- 过滤与动态 LoggingLevelSwitch -->
+    <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,10" Padding="12">
+      <DockPanel>
+        <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+          <TextBlock Text="运行期最小级别:" VerticalAlignment="Center" Margin="0,0,6,0" Style="{StaticResource MutedTextStyle}" />
+          <ComboBox ItemsSource="{Binding MinLevelOptions}" SelectedItem="{Binding SelectedMinLevel}" Style="{StaticResource ModernComboBoxStyle}" Width="115" Margin="0,0,14,0" />
+          <TextBlock Text="筛选级别:" VerticalAlignment="Center" Margin="0,0,6,0" Style="{StaticResource MutedTextStyle}" />
+          <ComboBox ItemsSource="{Binding LevelFilterOptions}" SelectedItem="{Binding LevelFilter}" Style="{StaticResource ModernComboBoxStyle}" Width="105" Margin="0,0,14,0" />
+          <TextBlock Text="分区:" VerticalAlignment="Center" Margin="0,0,6,0" Style="{StaticResource MutedTextStyle}" />
+          <ComboBox ItemsSource="{Binding ZoneFilterOptions}" SelectedItem="{Binding ZoneFilter}" Style="{StaticResource ModernComboBoxStyle}" Width="115" Margin="0,0,14,0" />
+          <TextBox Text="{Binding SearchKeyword, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" Width="200" ToolTip="搜索消息或分区关键词" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+          <Button Content="刷新" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0" Command="{Binding RefreshCommand}" />
+          <Button Content="清空视图" Style="{StaticResource DangerButtonStyle}" Command="{Binding ClearViewCommand}" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <DockPanel Grid.Row="2" Margin="2,0,0,8">
+      <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource InfoBrush}" FontSize="12" DockPanel.Dock="Left" />
+      <TextBlock Text="{Binding VisibleCount, StringFormat=当前显示 {0} 条日志}" Style="{StaticResource MutedTextStyle}" DockPanel.Dock="Right" />
+    </DockPanel>
+
+    <!-- 日志表格 -->
+    <Border Grid.Row="3" Style="{StaticResource CardBorderStyle}" Padding="6">
+      <ListView ItemsSource="{Binding Logs}" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource TextPrimaryBrush}">
+        <ListView.View>
+          <GridView>
+            <GridViewColumn Header="时间" Width="100" DisplayMemberBinding="{Binding Timestamp, StringFormat={}{0:HH:mm:ss.fff}}" />
+            <GridViewColumn Header="级别" Width="85" DisplayMemberBinding="{Binding Level}" />
+            <GridViewColumn Header="分区 / 插件" Width="180" DisplayMemberBinding="{Binding Zone}" />
+            <GridViewColumn Header="线程" Width="55" DisplayMemberBinding="{Binding ThreadId}" />
+            <GridViewColumn Header="消息" Width="460" DisplayMemberBinding="{Binding Message}" />
+            <GridViewColumn Header="异常堆栈" Width="220" DisplayMemberBinding="{Binding Exception}" />
+          </GridView>
+        </ListView.View>
+      </ListView>
+    </Border>
+  </Grid>
+</UserControl>

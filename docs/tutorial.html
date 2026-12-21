@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CompassDesk α0.2 — 插件与模块开发 API 教程</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --sidebar: #111827;
+      --surface: #1e293b;
+      --card: #162033;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --green: #34d399;
+      --green-soft: rgba(52, 211, 153, 0.14);
+      --amber: #fbbf24;
+      --amber-soft: rgba(251, 191, 36, 0.14);
+      --purple: #a78bfa;
+      --code-bg: #0d1526;
+      --kw: #c084fc;
+      --type: #38bdf8;
+      --str: #86efac;
+      --cmt: #64748b;
+    }
+    [data-theme="light"] {
+      --bg: #f8fafc;
+      --sidebar: #ffffff;
+      --surface: #ffffff;
+      --card: #f1f5f9;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #0284c7;
+      --accent-soft: rgba(2, 132, 199, 0.12);
+      --green: #059669;
+      --green-soft: rgba(5, 150, 105, 0.12);
+      --amber: #d97706;
+      --amber-soft: rgba(217, 119, 6, 0.12);
+      --purple: #7c3aed;
+      --code-bg: #f8fafc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Microsoft YaHei UI", "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+    nav {
+      width: 280px;
+      flex-shrink: 0;
+      background: var(--sidebar);
+      border-right: 1px solid var(--border);
+      padding: 20px 16px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .brand h1 { font-size: 17px; margin: 0; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .badge-green { background: var(--green-soft); color: var(--green); }
+    .badge-amber { background: var(--amber-soft); color: var(--amber); }
+    .search-box {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+      margin-bottom: 14px;
+      outline: none;
+    }
+    .search-box:focus { border-color: var(--accent); }
+    nav a {
+      display: block;
+      color: var(--muted);
+      text-decoration: none;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 13px;
+      margin-bottom: 2px;
+    }
+    nav a:hover { background: var(--accent-soft); color: var(--accent); }
+    nav .toc-group {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin: 14px 10px 4px;
+      font-weight: 700;
+    }
+    .theme-btn {
+      width: 100%;
+      margin-top: 16px;
+      padding: 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .theme-btn:hover { border-color: var(--accent); }
+    main {
+      flex: 1;
+      max-width: 1020px;
+      padding: 36px 44px 80px;
+      overflow-x: hidden;
+    }
+    h2 {
+      font-size: 24px;
+      margin-top: 44px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    h2:first-of-type { margin-top: 8px; }
+    h3 { font-size: 17px; margin-top: 24px; color: var(--accent); }
+    p, li { font-size: 14.5px; }
+    .hero {
+      background: linear-gradient(135deg, var(--surface), var(--card));
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px 28px;
+      margin-bottom: 28px;
+    }
+    .hero h1 { margin: 0 0 6px; font-size: 28px; }
+    .hero p { margin: 0; color: var(--muted); }
+    .stage-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin: 18px 0;
+    }
+    .stage-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .stage-card .num { font-size: 12px; font-weight: 700; color: var(--accent); margin-bottom: 4px; }
+    .stage-card h4 { margin: 0 0 6px; font-size: 15px; }
+    .stage-card p { margin: 0; font-size: 13px; color: var(--muted); }
+    .api-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+      margin: 14px 0;
+    }
+    .api-card .sig {
+      font-family: Consolas, "Cascadia Code", monospace;
+      font-size: 13px;
+      color: var(--accent);
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0;
+      font-size: 13.5px;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 9px 12px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--card); font-weight: 600; }
+    code {
+      font-family: Consolas, "Cascadia Code", monospace;
+      font-size: 13px;
+      background: var(--card);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    .code-wrap {
+      position: relative;
+      margin: 12px 0;
+    }
+    pre {
+      margin: 0;
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-family: Consolas, "Cascadia Code", monospace;
+      font-size: 12.8px;
+      line-height: 1.55;
+      color: var(--text);
+    }
+    .copy-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 11.5px;
+    }
+    .copy-btn:hover { color: var(--text); border-color: var(--accent); }
+    .callout {
+      border-left: 4px solid var(--amber);
+      background: var(--amber-soft);
+      padding: 12px 16px;
+      border-radius: 0 8px 8px 0;
+      margin: 14px 0;
+      font-size: 13.5px;
+    }
+    .callout-info {
+      border-left-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .hidden { display: none !important; }
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      nav { width: 100%; height: auto; position: static; }
+      .stage-grid { grid-template-columns: 1fr; }
+      main { padding: 20px; }
+    }
+  </style>
+</head>
+<body>
+  <nav>
+    <div class="brand">
+      <h1>🧭 CompassDesk</h1>
+      <span class="badge">α0.2 API</span>
+    </div>
+    <input id="apiSearch" class="search-box" type="search" placeholder="搜索 API、接口或事件..." oninput="filterDocs(this.value)" />
+
+    <div class="toc-group">架构与规范</div>
+    <a href="#stages">1. 三阶段动态加载流程</a>
+    <a href="#manifest">2. 目录结构与 plugin.json</a>
+    <a href="#csproj">3. 开发环境与 .csproj 模板</a>
+
+    <div class="toc-group">公开 API 参考</div>
+    <a href="#api-plugin">4. 插件接口 (IPlugin / Context)</a>
+    <a href="#api-module">5. 模块接口 (IWorkspaceModule)</a>
+    <a href="#api-di">6. 服务容器 (IServiceLocator)</a>
+    <a href="#api-services">7. 业务服务 API</a>
+    <a href="#api-ui">8. 指路与 UI 卡片扩展</a>
+    <a href="#api-events">9. 事件总线与公开事件</a>
+    <a href="#api-storage">10. JsonFileStore 与 Serilog</a>
+
+    <div class="toc-group">实战与部署</div>
+    <a href="#example-plugin">11. 实战 1：编写 IPlugin 插件</a>
+    <a href="#example-module">12. 实战 2：编写 IWorkspaceModule 模块</a>
+    <a href="#deploy">13. 部署、自检与排错</a>
+
+    <button class="theme-btn" onclick="toggleTheme()">🌗 切换深色 / 浅色主题</button>
+  </nav>
+
+  <main>
+    <div class="hero">
+      <h1>CompassDesk α0.2 开发者与插件 API 教程</h1>
+      <p>完全离线可用文档 · 面向所有基于 <code>CompassDesk.Contracts.dll</code> 编写自定义插件（<code>IPlugin</code>）与独立一级模块（<code>IWorkspaceModule</code>）的开发者。</p>
+    </div>
+
+    <section id="stages" class="doc-section">
+      <h2>1. 三阶段动态加载流程</h2>
+      <p>便携版（<code>compassdesk compiled</code>）内置完整 .NET 8 桌面运行时，移动到任意 Windows x64 电脑即可直接双击 <code>CompassDesk.App.exe</code> 运行。启动时严格按照以下三个阶段完成加载：</p>
+      <div class="stage-grid">
+        <div class="stage-card">
+          <div class="num">STAGE 1 / 3 · 本体</div>
+          <h4>宿主核心与管理模块</h4>
+          <p>加载 <code>CompassDesk.App.exe</code>、<code>CompassDesk.Contracts</code>、<code>CompassDesk.Core</code>、<code>CompassDesk.Diagnostics</code>（Serilog），启动 5 个核心模块（总览、插件扩展、模块中心、日志排查、设置）。</p>
+        </div>
+        <div class="stage-card">
+          <div class="num">STAGE 2 / 3 · 本体模块</div>
+          <h4>plugins/ 官方模块</h4>
+          <p>扫描 <code>plugins/</code> 中 <code>"tier": "BuiltInModule"</code> 的目录，通过隔离的 <code>AssemblyLoadContext</code> 动态加载并拓扑启动官方模块：<code>Wayfinder</code>、<code>Reminders</code>、<code>Focus</code>。</p>
+        </div>
+        <div class="stage-card">
+          <div class="num">STAGE 3 / 3 · 用户扩展</div>
+          <h4>plugins/ 用户模块与插件</h4>
+          <p>扫描 <code>plugins/</code> 中 <code>UserModule</code> 与 <code>UserPlugin</code>（如 <code>QuickGuide</code> 示例插件与你编写的扩展），支持在运行期热重载而不会中断 Stage 2 本体模块。</p>
+        </div>
+      </div>
+      <div class="callout callout-info">
+        <strong>隔离与共享规则：</strong>每个扩展目录都会在独立可回收的 <code>PluginLoadContext</code> 中加载。<code>CompassDesk.Contracts</code> 与 <code>Serilog.*</code> 由宿主统一共享，保证所有插件与本体看到同一套接口类型和同一个 Serilog 日志管道；插件自己的第三方依赖 DLL 放入插件子目录即可互不冲突。
+      </div>
+    </section>
+
+    <section id="manifest" class="doc-section">
+      <h2>2. 目录结构与 plugin.json 规范</h2>
+      <p>在 <code>compassdesk compiled\plugins\</code> 下新建任意子文件夹，至少包含你的编译输出 DLL 与 <code>plugin.json</code>：</p>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">复制</button>
+        <pre>compassdesk compiled/
+├── CompassDesk.App.exe             # 本体主程序（自包含，免安装 .NET）
+├── CompassDesk.Contracts.dll       # 插件/模块开发唯一需引用的契约库
+├── Serilog.dll                     # 共享开源日志框架
+├── tutorial.html                   # 本文档
+├── data/                           # 运行期自动生成：config.json、提醒、日志等
+└── plugins/
+    ├── CompassDesk.Module.Wayfinder/   # Stage 2 官方本体模块
+    ├── CompassDesk.Module.Reminders/   # Stage 2 官方本体模块
+    ├── CompassDesk.Module.Focus/       # Stage 2 官方本体模块
+    ├── QuickGuide/                     # Stage 3 官方示例插件 (v0.2.0)
+    └── MyAwesomePlugin/                # 你的自定义插件或模块
+        ├── plugin.json
+        └── MyAwesomePlugin.dll</pre>
+      </div>
+
+      <h3>plugin.json 字段说明（<code>PluginManifest</code>）</h3>
+      <table>
+        <thead>
+          <tr><th>字段</th><th>类型</th><th>必填</th><th>说明</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>id</code></td><td>string</td><td>是</td><td>全局唯一 ID，建议采用反向域名，例如 <code>com.yourname.demo</code>。</td></tr>
+          <tr><td><code>name</code></td><td>string</td><td>是</td><td>在「插件扩展」与「自定义与设置」显示的中文/英文名称。</td></tr>
+          <tr><td><code>version</code></td><td>string</td><td>是</td><td>版本号，如 <code>"1.0.0"</code>。</td></tr>
+          <tr><td><code>author</code></td><td>string</td><td>否</td><td>作者名，默认 <code>"Unknown"</code>。</td></tr>
+          <tr><td><code>description</code></td><td>string</td><td>否</td><td>简短功能描述。</td></tr>
+          <tr><td><code>tier</code></td><td>enum</td><td>否</td><td><code>"UserPlugin"</code>（默认，Stage 3 插件）、<code>"UserModule"</code>（Stage 3 一级模块）、<code>"BuiltInModule"</code>（Stage 2 官方本体模块）。</td></tr>
+          <tr><td><code>loadPriority</code></td><td>int</td><td>否</td><td>同层级加载优先级（数字越小越先加载，默认 <code>100</code>）。</td></tr>
+          <tr><td><code>entryAssembly</code></td><td>string</td><td>是</td><td>入口 DLL 文件名，例如 <code>"MyAwesomePlugin.dll"</code>。</td></tr>
+          <tr><td><code>entryType</code></td><td>string</td><td>可选</td><td>实现 <code>IPlugin</code> 的完整类型名（留空时自动扫描程序集）。</td></tr>
+          <tr><td><code>moduleType</code></td><td>string</td><td>可选</td><td>实现 <code>IWorkspaceModule</code> 的完整类型名（<code>UserModule</code> 推荐显式填写）。</td></tr>
+          <tr><td><code>minHostVersion</code></td><td>string</td><td>否</td><td>最低兼容宿主版本，例如 <code>"α0.2"</code>。</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="csproj" class="doc-section">
+      <h2>3. 开发环境与 .csproj 模板</h2>
+      <p>创建一个 .NET 8 类库项目（<code>dotnet new classlib -n MyCompassPlugin -f net8.0</code>），将引用指向 <code>compassdesk compiled</code> 目录中的 <code>CompassDesk.Contracts.dll</code> 与 <code>Serilog.dll</code>（<strong>务必加上 <code>&lt;Private&gt;false&lt;/Private&gt;</code></strong>，不要把宿主共享 DLL 拷进插件目录）：</p>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">复制</button>
+        <pre>&lt;Project Sdk="Microsoft.NET.Sdk"&gt;
+  &lt;PropertyGroup&gt;
+    &lt;TargetFramework&gt;net8.0&lt;/TargetFramework&gt;
+    &lt;Nullable&gt;enable&lt;/Nullable&gt;
+    &lt;ImplicitUsings&gt;enable&lt;/ImplicitUsings&gt;
+    &lt;EnableDynamicLoading&gt;true&lt;/EnableDynamicLoading&gt;
+  &lt;/PropertyGroup&gt;
+
+  &lt;ItemGroup&gt;
+    &lt;Reference Include="CompassDesk.Contracts"&gt;
+      &lt;HintPath&gt;..\compassdesk compiled\CompassDesk.Contracts.dll&lt;/HintPath&gt;
+      &lt;Private&gt;false&lt;/Private&gt;
+    &lt;/Reference&gt;
+    &lt;Reference Include="Serilog"&gt;
+      &lt;HintPath&gt;..\compassdesk compiled\Serilog.dll&lt;/HintPath&gt;
+      &lt;Private&gt;false&lt;/Private&gt;
+    &lt;/Reference&gt;
+  &lt;/ItemGroup&gt;
+
+  &lt;ItemGroup&gt;
+    &lt;None Update="plugin.json"&gt;
+      &lt;CopyToOutputDirectory&gt;PreserveNewest&lt;/CopyToOutputDirectory&gt;
+    &lt;/None&gt;
+  &lt;/ItemGroup&gt;
+&lt;/Project&gt;</pre>
+      </div>
+    </section>
+
+    <section id="api-plugin" class="doc-section">
+      <h2>4. 插件接口（<code>CompassDesk.Contracts.Abstractions</code>）</h2>
+      <div class="api-card">
+        <div class="sig">public interface IPlugin</div>
+        <ul>
+          <li><code>string Id { get; }</code> / <code>Name</code> / <code>Version</code> / <code>Author</code> / <code>Description</code></li>
+          <li><code>Task InitializeAsync(IPluginContext context, CancellationToken ct = default);</code> — 插件加载时调用。</li>
+          <li><code>Task ShutdownAsync(CancellationToken ct = default);</code> — 卸载或热重载前调用，用于释放资源。</li>
+        </ul>
+      </div>
+      <div class="api-card">
+        <div class="sig">public interface IPluginContext</div>
+        <table>
+          <thead><tr><th>属性</th><th>类型</th><th>用途</th></tr></thead>
+          <tbody>
+            <tr><td><code>Logger</code></td><td><code>Serilog.ILogger</code></td><td>已自动绑定 <code>Zone="Plugin:&lt;id&gt;"</code> 和 <code>PluginId</code> 属性，可直接记录结构化日志。</td></tr>
+            <tr><td><code>Services</code></td><td><code>IServiceLocator</code></td><td>动态获取本体或其它模块注册的单例服务（推荐配合 <code>TryGetService</code>）。</td></tr>
+            <tr><td><code>Modules</code></td><td><code>IModuleManager</code></td><td>检查某个模块是否运行中（<code>IsModuleRunning("module.reminders")</code>）或查询健康状态。</td></tr>
+            <tr><td><code>EventBus</code></td><td><code>IEventBus</code></td><td>订阅/发布跨模块事件。</td></tr>
+            <tr><td><code>WayfinderRegistry</code></td><td><code>IWayfinderRegistry?</code></td><td>若指路模块运行中，可注入自定义指路搜索源（卸载时自动注销）。</td></tr>
+            <tr><td><code>ZoneContributions</code></td><td><code>IZoneContributionRegistry</code></td><td>向「插件扩展」或自定义模块页面注入卡片与按钮动作。</td></tr>
+            <tr><td><code>Reminders</code></td><td><code>IReminderService?</code></td><td>快捷属性，等价于 <code>Services.GetService&lt;IReminderService&gt;()</code>。</td></tr>
+            <tr><td><code>Focus</code></td><td><code>IFocusService?</code></td><td>快捷属性，等价于 <code>Services.GetService&lt;IFocusService&gt;()</code>。</td></tr>
+            <tr><td><code>PluginDataDirectory</code></td><td><code>string</code></td><td>为该插件分配的独立持久化目录 <code>data/plugins/&lt;id&gt;/</code>。</td></tr>
+            <tr><td><code>HostVersion</code></td><td><code>string</code></td><td>当前宿主版本，如 <code>"α0.2"</code>。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="api-module" class="doc-section">
+      <h2>5. 模块接口（<code>IWorkspaceModule</code>）</h2>
+      <p>若希望你的扩展拥有独立的一级侧边栏导航入口、参与依赖拓扑排序、支持「模块中心」热启停和健康自检，请实现 <code>IWorkspaceModule</code> 并在 <code>plugin.json</code> 中设置 <code>"tier": "UserModule"</code>：</p>
+      <div class="api-card">
+        <div class="sig">public interface IWorkspaceModule</div>
+        <ul>
+          <li><code>ModuleDescriptor Descriptor { get; }</code> — 声明 <code>ModuleId</code>、<code>DisplayName</code>、<code>Category</code>、<code>IconGlyph</code>、<code>DefaultOrder</code>、强依赖 <code>Dependencies</code>、可选依赖 <code>OptionalDependencies</code>、提供能力 <code>ProvidedCapabilities</code>。</li>
+          <li><code>void ConfigureServices(IServiceRegistry services, IModuleContext context);</code> — 向内核注册单例服务接口。</li>
+          <li><code>Task InitializeAsync(IModuleContext context, CancellationToken ct = default);</code> — 加载持久化数据。</li>
+          <li><code>Task StartAsync(IModuleContext context, CancellationToken ct = default);</code> — 启动定时器、订阅事件、挂载指路源。</li>
+          <li><code>Task StopAsync(IModuleContext context, CancellationToken ct = default);</code> — 热停用时停止后台任务并撤销挂载。</li>
+          <li><code>Task ShutdownAsync(IModuleContext context, CancellationToken ct = default);</code> — 宿主退出或插件卸载时释放资源。</li>
+          <li><code>Task&lt;ModuleHealthReport&gt; CheckHealthAsync(CancellationToken ct = default);</code> — 返回 <code>Healthy</code> / <code>Degraded</code> / <code>Unhealthy</code> 与摘要。</li>
+        </ul>
+      </div>
+      <div class="api-card">
+        <div class="sig">public enum ModuleLifecycleState</div>
+        <p><code>Registered</code> → <code>Configured</code> → <code>Initialized</code> → <code>Running</code> ⇄ <code>Disabled</code> / <code>Stopped</code> / <code>Faulted</code></p>
+      </div>
+      <div class="callout">
+        <strong>自动界面：</strong>任何外部 <code>UserModule</code> 无需编写 WPF XAML，点击侧边栏即可通过内置的 <code>DynamicModuleView</code> 展示模块状态、健康信息，以及你在 <code>ZoneContributions</code> 中以 <code>ZoneId = 你的ModuleId</code> 注册的卡片与动作按钮！
+      </div>
+    </section>
+
+    <section id="api-di" class="doc-section">
+      <h2>6. 服务容器（<code>IServiceLocator</code> / <code>IServiceRegistry</code>）</h2>
+      <div class="api-card">
+        <div class="sig">IServiceLocator &amp; IServiceRegistry</div>
+        <ul>
+          <li><code>T? GetService&lt;T&gt;() where T : class;</code></li>
+          <li><code>bool TryGetService&lt;T&gt;(out T? service) where T : class;</code> — <strong>推荐</strong>，配合 <code>Modules.IsModuleRunning(...)</code> 实现安全降级。</li>
+          <li><code>T GetRequiredService&lt;T&gt;() where T : class;</code></li>
+          <li><code>IReadOnlyList&lt;string&gt; GetRegisteredServiceNames();</code></li>
+          <li><code>void RegisterSingleton&lt;TService&gt;(TService instance) where TService : class;</code>（仅在 <code>ConfigureServices</code> 中可用）</li>
+          <li><code>void Unregister&lt;TService&gt;() where TService : class;</code></li>
+        </ul>
+      </div>
+      <p>默认已注册的宿主与本体模块服务名：</p>
+      <p>
+        <span class="badge">IDiagnosticsService</span>
+        <span class="badge">IEventBus</span>
+        <span class="badge">IWorkspaceConfigService</span>
+        <span class="badge">IZoneContributionRegistry</span>
+        <span class="badge">IModuleManager</span>
+        <span class="badge">IPluginHostService</span>
+        <span class="badge badge-green">IWayfinderService</span>
+        <span class="badge badge-green">IWayfinderRegistry</span>
+        <span class="badge badge-green">IReminderService</span>
+        <span class="badge badge-green">IFocusService</span>
+      </p>
+    </section>
+
+    <section id="api-services" class="doc-section">
+      <h2>7. 业务服务 API 速查</h2>
+      <div class="api-card">
+        <div class="sig">IReminderService（模块 ID: "module.reminders"）</div>
+        <ul>
+          <li><code>bool IsSchedulerRunning { get; }</code></li>
+          <li><code>IReadOnlyList&lt;ReminderItem&gt; GetAll();</code></li>
+          <li><code>Task&lt;ReminderItem&gt; AddAsync(string title, string description, DateTimeOffset dueAt, ReminderRepeatRule repeatRule = None, ReminderPriority priority = Normal, IEnumerable&lt;string&gt;? tags = null, CancellationToken ct = default);</code></li>
+          <li><code>Task&lt;bool&gt; UpdateAsync(ReminderItem item, CancellationToken ct = default);</code></li>
+          <li><code>Task&lt;bool&gt; DeleteAsync(string id, CancellationToken ct = default);</code></li>
+          <li><code>Task&lt;bool&gt; ToggleCompleteAsync(string id, CancellationToken ct = default);</code></li>
+          <li><code>Task&lt;bool&gt; SnoozeAsync(string id, TimeSpan duration, CancellationToken ct = default);</code></li>
+        </ul>
+        <p>枚举：<code>ReminderPriority { Low, Normal, High }</code> · <code>ReminderRepeatRule { None, Daily, Weekdays, Weekly }</code></p>
+      </div>
+
+      <div class="api-card">
+        <div class="sig">IFocusService（模块 ID: "module.focus"）</div>
+        <ul>
+          <li><code>bool IsTickerRunning { get; }</code> / <code>bool IsDndActive { get; }</code></li>
+          <li><code>FocusSnapshot CurrentSnapshot { get; }</code>（含 <code>Phase</code>、<code>Remaining</code>、<code>ActivePreset</code>、<code>LinkedTaskTitle</code> 等）</li>
+          <li><code>IReadOnlyList&lt;FocusPreset&gt; GetPresets();</code> / <code>void SelectPreset(string presetId);</code></li>
+          <li><code>void Start(string? taskTitle = null, string? linkedReminderId = null);</code></li>
+          <li><code>void StartCustomFocus(int focusMinutes, int breakMinutes, string? taskTitle = null, string? linkedReminderId = null, bool suppressPopups = true);</code></li>
+          <li><code>void Pause();</code> / <code>void Resume();</code> / <code>void Reset();</code> / <code>Task SkipPhaseAsync(CancellationToken ct = default);</code></li>
+          <li><code>IReadOnlyList&lt;FocusSessionRecord&gt; GetHistory();</code> / <code>int GetTodayTotalMinutes();</code> / <code>int GetTodaySessionCount();</code></li>
+        </ul>
+        <p>枚举：<code>FocusPhase { Idle, Focusing, Paused, ShortBreak, LongBreak }</code></p>
+      </div>
+
+      <div class="api-card">
+        <div class="sig">IWayfinderService &amp; IWayfinderRegistry（模块 ID: "module.wayfinder"）</div>
+        <ul>
+          <li><code>WayfinderIndexStatus Status { get; }</code></li>
+          <li><code>IReadOnlyList&lt;WayfinderEntry&gt; Search(string query, WayfinderEntryKind? kindFilter = null, int limit = 80);</code></li>
+          <li><code>Task&lt;int&gt; RefreshSnapshotFromSourcesAsync(CancellationToken ct = default);</code></li>
+          <li><code>Task RebuildIndexAsync(CancellationToken ct = default);</code></li>
+          <li><code>Task&lt;bool&gt; OpenEntryAsync(WayfinderEntry entry, CancellationToken ct = default);</code></li>
+          <li><code>bool RevealInExplorer(WayfinderEntry entry);</code></li>
+          <li><code>Task&lt;CustomWaypoint&gt; AddCustomWaypointAsync(...);</code> / <code>Task&lt;bool&gt; DeleteCustomWaypointAsync(string id);</code></li>
+          <li><code>IWayfinderRegistry.RegisterSource(IWayfinderSource source);</code> / <code>UnregisterSource(string sourceId);</code></li>
+        </ul>
+        <p>枚举：<code>WayfinderEntryKind { File, Folder, Application, Waypoint, Reminder, Command, PluginRoute }</code></p>
+      </div>
+    </section>
+
+    <section id="api-ui" class="doc-section">
+      <h2>8. 指路源与 UI 卡片扩展 API</h2>
+      <div class="api-card">
+        <div class="sig">public interface IWayfinderSource</div>
+        <ul>
+          <li><code>string SourceId { get; }</code> / <code>string DisplayName { get; }</code></li>
+          <li><code>Task&lt;IReadOnlyList&lt;WayfinderEntry&gt;&gt; GetEntriesAsync(CancellationToken ct = default);</code></li>
+          <li><code>bool CanExecute(WayfinderEntry entry);</code> — 返回 <code>true</code> 时，用户点击「打开」会回调你的 <code>ExecuteAsync</code>。</li>
+          <li><code>Task&lt;bool&gt; ExecuteAsync(WayfinderEntry entry, CancellationToken ct = default);</code></li>
+        </ul>
+      </div>
+      <div class="api-card">
+        <div class="sig">ZoneContribution / PluginCardItem / PluginActionDescriptor</div>
+        <ul>
+          <li><code>ZoneContribution</code>：<code>ZoneId</code>、<code>PluginId</code>、<code>Title</code>、<code>Description</code>、<code>IconGlyph</code>、<code>Items</code>、<code>Actions</code>。</li>
+          <li><code>PluginCardItem</code>：<code>Title</code>、<code>Detail</code>、<code>Badge</code>、<code>TargetPath</code>（若为本机路径或 URL，用户可一键打开）。</li>
+          <li><code>PluginActionDescriptor</code>：<code>ActionId</code>、<code>Label</code>、<code>Description</code>、<code>Func&lt;CancellationToken, Task&lt;string&gt;&gt; ExecuteAsync</code>（返回的字符串直接显示在 UI 反馈栏）。</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="api-events" class="doc-section">
+      <h2>9. 事件总线与公开事件（<code>CompassDesk.Contracts.Events</code>）</h2>
+      <p>调用 <code>IDisposable sub = eventBus.Subscribe&lt;TEvent&gt;(evt =&gt; { ... });</code> 并在 <code>ShutdownAsync</code> / <code>StopAsync</code> 中调用 <code>sub.Dispose()</code>。所有回调均被宿主异常隔离，不会拖垮主程序。</p>
+      <table>
+        <thead><tr><th>事件类型</th><th>关键字段</th><th>触发时机</th></tr></thead>
+        <tbody>
+          <tr><td><code>ReminderTriggeredEvent</code></td><td><code>ReminderItem Reminder, bool SuppressedByFocus</code></td><td>日常提醒到期触发</td></tr>
+          <tr><td><code>RemindersChangedEvent</code></td><td>—</td><td>提醒增删改/完成/延后</td></tr>
+          <tr><td><code>FocusStateChangedEvent</code></td><td><code>FocusSnapshot Snapshot</code></td><td>专注状态切换或每秒倒计时</td></tr>
+          <tr><td><code>FocusSessionCompletedEvent</code></td><td><code>FocusSessionRecord Record</code></td><td>完成或跳过一轮专注</td></tr>
+          <tr><td><code>WayfinderIndexUpdatedEvent</code></td><td><code>WayfinderIndexStatus Status</code></td><td>指路索引快照刷新或重建完成</td></tr>
+          <tr><td><code>ConfigChangedEvent</code></td><td><code>WorkspaceConfig Config</code></td><td>全局配置被保存更新</td></tr>
+          <tr><td><code>PluginsReloadedEvent</code></td><td><code>IReadOnlyList&lt;PluginRuntimeInfo&gt; Plugins</code></td><td>Stage 3 用户扩展重载完成</td></tr>
+          <tr><td><code>ModuleStateChangedEvent</code></td><td><code>ModuleId, PreviousState, CurrentState, Reason</code></td><td>任一模块生命周期变更</td></tr>
+          <tr><td><code>ModulesOrderChangedEvent</code></td><td>—</td><td>用户调整侧边栏模块顺序</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="api-storage" class="doc-section">
+      <h2>10. 原子 JSON 存储与 Serilog 日志排查</h2>
+      <div class="api-card">
+        <div class="sig">CompassDesk.Contracts.Storage.JsonFileStore</div>
+        <ul>
+          <li><code>Task&lt;T?&gt; LoadAsync&lt;T&gt;(string path, CancellationToken ct = default)</code></li>
+          <li><code>Task SaveAsync&lt;T&gt;(string path, T data, CancellationToken ct = default)</code> — 采用先写 <code>.tmp</code> 再原子替换，防止掉电损坏。</li>
+        </ul>
+      </div>
+      <div class="api-card">
+        <div class="sig">Serilog.ILogger 结构化日志用法</div>
+        <p>插件可通过 <code>context.Logger.Information("处理了 {Count} 项", count)</code> 写入日志，自动归档至 <code>data\logs\compassdesk-*.log</code> 与 <code>.clef</code>，并在「日志排查」模块中按 <code>Plugin:&lt;id&gt;</code> 即时筛选。</p>
+      </div>
+    </section>
+
+    <section id="example-plugin" class="doc-section">
+      <h2>11. 实战 1：编写一个 <code>IPlugin</code> 用户插件</h2>
+      <p>以下示例演示如何在插件中注册一条指路命令、添加一个交互卡片、调用 <code>IReminderService</code>（并在模块停用时安全降级）以及使用 <code>JsonFileStore</code> 保存数据：</p>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">复制</button>
+        <pre>using CompassDesk.Contracts.Abstractions;
+using CompassDesk.Contracts.Models;
+using CompassDesk.Contracts.Storage;
+using Serilog;
+
+namespace MyHelloPlugin;
+
+public sealed class HelloPlugin : IPlugin
+{
+    public string Id =&gt; "com.demo.hello";
+    public string Name =&gt; "Hello 示例插件";
+    public string Version =&gt; "1.0.0";
+    public string Author =&gt; "Your Name";
+    public string Description =&gt; "演示插件如何添加指路条目、持久化数据与跨模块创建提醒。";
+
+    private ILogger? _log;
+    private IDisposable? _sub;
+
+    public async Task InitializeAsync(IPluginContext context, CancellationToken ct = default)
+    {
+        _log = context.Logger;
+        var stateFile = Path.Combine(context.PluginDataDirectory, "state.json");
+        var count = (await JsonFileStore.LoadAsync&lt;int&gt;(stateFile, ct)) + 1;
+        await JsonFileStore.SaveAsync(stateFile, count, ct);
+
+        // 1. 订阅专注完成事件
+        _sub = context.EventBus.Subscribe&lt;CompassDesk.Contracts.Events.FocusSessionCompletedEvent&gt;(e =&gt;
+            _log.Information("插件检测到专注完成：{Task} ({Min} 分钟)", e.Record.TaskTitle, e.Record.ActualMinutes));
+
+        // 2. 向「插件扩展」页面注入卡片和动作按钮
+        context.ZoneContributions.RegisterContribution(new ZoneContribution
+        {
+            ZoneId = "plugin.demo.hello",
+            PluginId = Id,
+            Title = "Hello 插件面板",
+            Description = $"已累计启动 {count} 次。",
+            IconGlyph = "✨",
+            Items = new List&lt;PluginCardItem&gt;
+            {
+                new() { Title = "插件数据目录", Detail = context.PluginDataDirectory, Badge = "就绪", TargetPath = context.PluginDataDirectory }
+            },
+            Actions = new List&lt;PluginActionDescriptor&gt;
+            {
+                new()
+                {
+                    ActionId = "hello.remind",
+                    Label = "创建 30 分钟后喝水提醒",
+                    Description = "演示跨模块调用 IReminderService 并安全降级",
+                    ExecuteAsync = async token =&gt;
+                    {
+                        if (!context.Modules.IsModuleRunning("module.reminders") ||
+                            !context.Services.TryGetService&lt;IReminderService&gt;(out var rem) || rem is null)
+                        {
+                            _log.Warning("module.reminders 未运行，已降级");
+                            return "日常提醒模块未运行，请先在「模块中心」启用。";
+                        }
+                        await rem.AddAsync("喝水休息", "来自 Hello 插件", DateTimeOffset.Now.AddMinutes(30), ct: token);
+                        return "已添加提醒！";
+                    }
+                }
+            }
+        });
+
+        _log.Information("HelloPlugin 初始化完成，第 {Count} 次启动。", count);
+    }
+
+    public Task ShutdownAsync(CancellationToken ct = default)
+    {
+        _sub?.Dispose();
+        _log?.Information("HelloPlugin 已卸载。");
+        return Task.CompletedTask;
+    }
+}</pre>
+      </div>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">复制</button>
+        <pre>{
+  "id": "com.demo.hello",
+  "name": "Hello 示例插件",
+  "version": "1.0.0",
+  "author": "Your Name",
+  "description": "演示插件如何添加指路条目、持久化数据与跨模块创建提醒。",
+  "tier": "UserPlugin",
+  "loadPriority": 100,
+  "entryAssembly": "MyHelloPlugin.dll",
+  "entryType": "MyHelloPlugin.HelloPlugin",
+  "minHostVersion": "α0.2"
+}</pre>
+      </div>
+    </section>
+
+    <section id="example-module" class="doc-section">
+      <h2>12. 实战 2：编写一个 <code>IWorkspaceModule</code> 用户模块</h2>
+      <p>将 <code>plugin.json</code> 的 <code>"tier"</code> 设为 <code>"UserModule"</code> 并指定 <code>"moduleType"</code>，你的模块会在 Stage 3 注册为一个独立的一级侧边栏模块，并在「模块中心」拥有健康监控和热启停开关：</p>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">复制</button>
+        <pre>using CompassDesk.Contracts.Abstractions;
+using CompassDesk.Contracts.Models;
+
+namespace MyNoteModule;
+
+public sealed class QuickNoteModule : IWorkspaceModule
+{
+    public ModuleDescriptor Descriptor { get; } = new()
+    {
+        ModuleId = "module.user.quicknote",
+        DisplayName = "随手记(示例)",
+        Version = "1.0.0",
+        Category = ModuleCategory.Productivity,
+        Description = "用户编写的独立一级模块示例，支持依赖声明与热启停。",
+        IconGlyph = "📝",
+        DefaultOrder = 50,
+        IsCoreModule = false,
+        OptionalDependencies = new[] { "module.wayfinder" },
+        ProvidedCapabilities = new[] { "QuickNotes" }
+    };
+
+    public void ConfigureServices(IServiceRegistry services, IModuleContext context)
+    {
+        // 可在此注册自定义单例服务：services.RegisterSingleton&lt;IMyService&gt;(impl);
+    }
+
+    public Task InitializeAsync(IModuleContext context, CancellationToken ct = default)
+    {
+        if (context.Services.TryGetService&lt;IZoneContributionRegistry&gt;(out var ui) &amp;&amp; ui is not null)
+        {
+            ui.RegisterContribution(new ZoneContribution
+            {
+                ZoneId = Descriptor.ModuleId, // 与 ModuleId 相同，会自动渲染到本模块的侧边栏页面！
+                PluginId = Descriptor.ModuleId,
+                Title = "随手记卡片",
+                Description = "由用户模块自动渲染的界面。",
+                IconGlyph = "📝",
+                Items = new List&lt;PluginCardItem&gt;
+                {
+                    new() { Title = "欢迎使用用户模块", Detail = "在「模块中心」随时热停用或重新启用。", Badge = "运行中" }
+                }
+            });
+        }
+        return Task.CompletedTask;
+    }
+
+    public Task StartAsync(IModuleContext context, CancellationToken ct = default)
+    {
+        context.Logger.Information("QuickNoteModule 已启动！");
+        return Task.CompletedTask;
+    }
+
+    public Task StopAsync(IModuleContext context, CancellationToken ct = default)
+    {
+        if (context.Services.TryGetService&lt;IZoneContributionRegistry&gt;(out var ui) &amp;&amp; ui is not null)
+        {
+            ui.UnregisterByPlugin(Descriptor.ModuleId);
+        }
+        return Task.CompletedTask;
+    }
+
+    public Task ShutdownAsync(IModuleContext context, CancellationToken ct = default) =&gt; Task.CompletedTask;
+
+    public Task&lt;ModuleHealthReport&gt; CheckHealthAsync(CancellationToken ct = default) =&gt;
+        Task.FromResult(new ModuleHealthReport
+        {
+            ModuleId = Descriptor.ModuleId,
+            Status = HealthStatus.Healthy,
+            Summary = "随手记模块状态正常"
+        });
+}</pre>
+      </div>
+    </section>
+
+    <section id="deploy" class="doc-section">
+      <h2>13. 部署、自检与 Serilog 排错指南</h2>
+      <ol>
+        <li>执行 <code>dotnet build -c Release</code>，将生成的 <code>YourPlugin.dll</code> 与 <code>plugin.json</code>（以及你的第三方依赖 DLL）拷贝至 <code>compassdesk compiled\plugins\YourPlugin\</code>。</li>
+        <li>若 CompassDesk 正在运行，打开「插件扩展」模块点击 <strong>「⟳ 热重载用户扩展」</strong> 即可加载，无需重启本体。</li>
+        <li>也可以执行命令行自检（支持指定独立数据目录）：
+          <div class="code-wrap">
+            <button class="copy-btn" onclick="copyCode(this)">复制</button>
+            <pre>CompassDesk.App.exe --smoke-test --data-dir "C:\Temp\cd-check"</pre>
+          </div>
+          返回退出码 <code>0</code> 表示三阶段启动、8+ 模块、健康检查与 Serilog 文件输出全部正常。
+        </li>
+      </ol>
+      <h3>常见加载失败排查</h3>
+      <ul>
+        <li><strong>未找到入口程序集：</strong>核对 <code>plugin.json</code> 中的 <code>entryAssembly</code> 文件名是否与实际 DLL 完全一致。</li>
+        <li><strong>无法识别 <code>IPlugin</code> / <code>IWorkspaceModule</code>：</strong>检查插件 <code>.csproj</code> 是否误把 <code>CompassDesk.Contracts.dll</code> 复制到了插件目录（必须 <code>&lt;Private&gt;false&lt;/Private&gt;</code>）。</li>
+        <li><strong>模块状态为 <code>Faulted</code>：</strong>前往「模块中心」查看红色错误提示，或打开「日志排查」模块将运行期日志级别切换至 <code>Debug</code> 查看完整堆栈与 <code>data\logs\compassdesk-*.log</code>。</li>
+      </ul>
+    </section>
+  </main>
+
+  <script>
+    function toggleTheme() {
+      const root = document.documentElement;
+      const next = root.getAttribute("data-theme") === "light" ? "dark" : "light";
+      root.setAttribute("data-theme", next);
+    }
+    function copyCode(btn) {
+      const pre = btn.parentElement.querySelector("pre");
+      const text = pre.innerText;
+      navigator.clipboard?.writeText(text).then(() => {
+        const old = btn.textContent;
+        btn.textContent = "已复制!";
+        setTimeout(() => btn.textContent = old, 1400);
+      });
+    }
+    function filterDocs(keyword) {
+      const kw = (keyword || "").trim().toLowerCase();
+      document.querySelectorAll(".doc-section").forEach(sec => {
+        if (!kw) {
+          sec.classList.remove("hidden");
+          return;
+        }
+        sec.classList.toggle("hidden", !sec.innerText.toLowerCase().includes(kw));
+      });
+    }
+  </script>
+</body>
+</html>

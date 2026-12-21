@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>CompassDesk.Core</RootNamespace>
+    <Description>CompassDesk 核心运行时：存储、事件总线、配置、分区注册表与插件加载宿主</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\CompassDesk.Contracts\CompassDesk.Contracts.csproj" />
+    <ProjectReference Include="..\CompassDesk.Diagnostics\CompassDesk.Diagnostics.csproj" />
+  </ItemGroup>
+</Project>
