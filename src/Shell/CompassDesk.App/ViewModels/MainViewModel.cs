@@ -19,8 +19,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private NavZoneItem? _selectedNavZone;
     private object? _currentZoneViewModel;
     private string _quickSearchText = string.Empty;
-    private string _focusPillText = "🎯 专注就绪";
-    private string _statusBarSummary = string.Empty;
+    private string _focusPillText = "专注";
     private bool _isFocusModuleRunning;
     private bool _isWayfinderModuleRunning;
 
@@ -29,7 +28,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private int _suppressedAlertCount;
 
     public string ProductTitle => $"{AppMetadata.ProductName} {AppMetadata.DisplayVersion}";
-    public string VersionBadge => $"版本 {AppMetadata.DisplayVersion}";
+    public string VersionShort => AppMetadata.DisplayVersion;
     public string AppSubtitle => AppMetadata.AppSubtitle;
 
     public ObservableCollection<NavZoneItem> NavigationZones { get; } = new();
@@ -47,7 +46,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public object? CurrentZoneViewModel { get => _currentZoneViewModel; set => SetProperty(ref _currentZoneViewModel, value); }
     public string QuickSearchText { get => _quickSearchText; set => SetProperty(ref _quickSearchText, value); }
     public string FocusPillText { get => _focusPillText; set => SetProperty(ref _focusPillText, value); }
-    public string StatusBarSummary { get => _statusBarSummary; set => SetProperty(ref _statusBarSummary, value); }
     public bool IsFocusModuleRunning { get => _isFocusModuleRunning; set => SetProperty(ref _isFocusModuleRunning, value); }
     public bool IsWayfinderModuleRunning { get => _isWayfinderModuleRunning; set => SetProperty(ref _isWayfinderModuleRunning, value); }
 
@@ -302,27 +300,17 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         FocusPillText = snap.Phase switch
         {
-            FocusPhase.Focusing => $"🎯 专注中 {snap.Remaining:mm\\:ss}",
-            FocusPhase.Paused => $"⏸ 已暂停 {snap.Remaining:mm\\:ss}",
-            FocusPhase.ShortBreak => $"☕ 短休息 {snap.Remaining:mm\\:ss}",
-            FocusPhase.LongBreak => $"🌿 长休息 {snap.Remaining:mm\\:ss}",
-            _ => "🎯 专注模式"
+            FocusPhase.Focusing => $"专注 {snap.Remaining:mm\\:ss}",
+            FocusPhase.Paused => $"暂停 {snap.Remaining:mm\\:ss}",
+            FocusPhase.ShortBreak => $"休息 {snap.Remaining:mm\\:ss}",
+            FocusPhase.LongBreak => $"长休 {snap.Remaining:mm\\:ss}",
+            _ => "专注"
         };
     }
 
     private void UpdateStatusBar()
     {
-        var modules = _host.ModuleManager.GetAllModules();
-        var runningModules = modules.Count(m => m.State == ModuleLifecycleState.Running);
-        var pendingReminders = _host.ReminderService?.GetAll().Count(r => !r.IsCompleted) ?? 0;
-        var indexEntries = _host.WayfinderService?.Status.TotalIndexedEntries ?? 0;
-        var loadedPlugins = _host.PluginHost?.Plugins.Count(p => p.State == PluginLoadState.Loaded) ?? 0;
-        var logLevel = _host.Diagnostics.GetMinimumLevel();
-
-        var suppressedHint = SuppressedAlertCount > 0 ? $"  |  专注期间静默提醒: {SuppressedAlertCount}" : string.Empty;
-        StatusBarSummary =
-            $"{AppMetadata.ProductName} {AppMetadata.DisplayVersion}  |  模块: {runningModules}/{modules.Count}  |  " +
-            $"待办提醒: {pendingReminders}  |  索引条目: {indexEntries}  |  已加载插件: {loadedPlugins}  |  Serilog 级别: {logLevel}{suppressedHint}";
+        OverviewVm.Refresh();
     }
 
     private void OnUi(Action action)

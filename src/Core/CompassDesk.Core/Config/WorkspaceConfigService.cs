@@ -106,7 +106,6 @@ public sealed class WorkspaceConfigService : IWorkspaceConfigService
     public static WorkspaceConfig CreateDefaultConfig()
     {
         var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-        var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
 
         var roots = new List<WayfinderIndexRoot>();
         if (!string.IsNullOrWhiteSpace(desktop) && Directory.Exists(desktop))
@@ -114,21 +113,9 @@ public sealed class WorkspaceConfigService : IWorkspaceConfigService
             roots.Add(new WayfinderIndexRoot
             {
                 Id = "root.desktop",
-                DisplayName = "我的桌面",
+                DisplayName = "桌面",
                 RootPath = desktop,
-                MaxDepth = 2,
-                Enabled = true
-            });
-        }
-
-        if (!string.IsNullOrWhiteSpace(documents) && Directory.Exists(documents))
-        {
-            roots.Add(new WayfinderIndexRoot
-            {
-                Id = "root.documents",
-                DisplayName = "我的文档",
-                RootPath = documents,
-                MaxDepth = 2,
+                MaxDepth = 0,
                 Enabled = true
             });
         }
@@ -136,7 +123,7 @@ public sealed class WorkspaceConfigService : IWorkspaceConfigService
         return new WorkspaceConfig
         {
             Theme = AppThemeMode.Dark,
-            AccentHex = "#3B82F6",
+            AccentHex = "#6C9EF8",
             DefaultModuleId = "module.overview",
             ReminderCheckIntervalSeconds = 5,
             MinimumLogLevel = "Information",

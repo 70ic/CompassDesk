@@ -62,7 +62,7 @@ public sealed class StartMenuAppSource : IWayfinderSource
         var stack = new Stack<string>();
         stack.Push(root);
 
-        while (stack.Count > 0 && results.Count < 800)
+        while (stack.Count > 0 && results.Count < 40)
         {
             ct.ThrowIfCancellationRequested();
             var dir = stack.Pop();
@@ -75,10 +75,18 @@ public sealed class StartMenuAppSource : IWayfinderSource
 
                 foreach (var file in Directory.EnumerateFiles(dir, "*.lnk"))
                 {
+                    if (results.Count >= 40) break;
+
                     var name = Path.GetFileNameWithoutExtension(file);
                     if (string.IsNullOrWhiteSpace(name) ||
                         name.Contains("Uninstall", StringComparison.OrdinalIgnoreCase) ||
-                        name.Contains("卸载", StringComparison.OrdinalIgnoreCase))
+                        name.Contains("卸载", StringComparison.OrdinalIgnoreCase) ||
+                        name.Contains("Help", StringComparison.OrdinalIgnoreCase) ||
+                        name.Contains("帮助", StringComparison.OrdinalIgnoreCase) ||
+                        name.Contains("Readme", StringComparison.OrdinalIgnoreCase) ||
+                        name.Contains("Manual", StringComparison.OrdinalIgnoreCase) ||
+                        name.Contains("Website", StringComparison.OrdinalIgnoreCase) ||
+                        name.Contains("Documentation", StringComparison.OrdinalIgnoreCase))
                     {
                         continue;
                     }

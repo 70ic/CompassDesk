@@ -11,7 +11,7 @@ public sealed class QuickGuidePlugin : IPlugin
 {
     public string Id => "compassdesk.plugin.quickguide";
     public string Name => "系统快捷指路示例插件";
-    public string Version => "0.2.0";
+    public string Version => "0.3.0";
     public string Author => "CompassDesk Team";
     public string Description => "示范外部插件如何通过模块化内核动态发现服务（Wayfinder/Reminders）、支持模块停用安全降级并接入 Serilog 日志排查。";
 
@@ -40,8 +40,8 @@ public sealed class QuickGuidePlugin : IPlugin
             ZoneId = "module.plugin.quickguide",
             PluginId = Id,
             Title = "系统快捷指路",
-            Description = "由示例插件 v0.2.0 提供的常用 Windows 系统/开发目录导航卡片，并演示跨模块服务调用与安全降级。",
-            IconGlyph = "🗺️",
+            Description = "常用系统目录与跨模块示例。",
+            IconGlyph = "\uE707",
             Items = BuildCardItems(paths),
             Actions = new List<PluginActionDescriptor>
             {
@@ -76,8 +76,8 @@ public sealed class QuickGuidePlugin : IPlugin
                         }
 
                         var created = await reminders.AddAsync(
-                            title: "检查电脑磁盘与 CompassDesk α0.2 日志",
-                            description: "由 QuickGuidePlugin v0.2.0 通过跨模块服务发现自动创建的维护提醒。",
+                            title: "检查磁盘与 CompassDesk 日志",
+                            description: "由 QuickGuidePlugin 创建。",
                             dueAt: DateTimeOffset.Now.AddHours(2),
                             repeatRule: ReminderRepeatRule.None,
                             priority: ReminderPriority.Normal,
@@ -123,13 +123,10 @@ public sealed class QuickGuidePlugin : IPlugin
 
         return new List<SystemRoute>
         {
-            new("用户桌面", Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "日常临时文件与快捷方式位置", new[] { "desktop", "桌面" }),
-            new("我的文档", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "文档与软件默认资料目录", new[] { "documents", "文档" }),
-            new("下载目录", downloads, "浏览器与工具下载的默认保存位置", new[] { "downloads", "下载" }),
-            new("AppData Roaming", Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "桌面应用配置、缓存与用户数据常用位置", new[] { "appdata", "roaming", "配置" }),
-            new("Hosts 所在目录", hostsDir, "Windows hosts 文件路径，排查本地域名映射常用", new[] { "hosts", "dns", "网络", "etc" }),
-            new("用户启动项目录", Environment.GetFolderPath(Environment.SpecialFolder.Startup), "放置快捷方式可实现开机自动启动", new[] { "startup", "开机启动" }),
-            new("CompassDesk 插件目录", pluginDir, "放入包含 plugin.json 的子文件夹即可扩展插件", new[] { "plugin", "插件", "extensions" })
+            new("桌面", Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "桌面目录", new[] { "desktop", "桌面" }),
+            new("下载", downloads, "下载目录", new[] { "downloads", "下载" }),
+            new("Hosts", hostsDir, "Windows hosts 目录", new[] { "hosts", "dns", "etc" }),
+            new("插件目录", pluginDir, "plugins/ 扩展目录", new[] { "plugin", "插件" })
         };
     }
 

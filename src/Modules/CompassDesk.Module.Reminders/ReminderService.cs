@@ -416,23 +416,13 @@ public sealed class ReminderService : IReminderService, IWayfinderSource, IDispo
     {
         new ReminderItem
         {
-            Id = "sample.welcome",
-            Title = "熟悉 CompassDesk α0.1 工作台分区",
-            Description = "左侧可自由切换分区，在「设置」里可启用/禁用分区并调整顺序，或尝试 Ctrl+K 快速指路。",
-            DueAt = DateTimeOffset.Now.AddMinutes(30),
-            Priority = ReminderPriority.Normal,
-            RepeatRule = ReminderRepeatRule.None,
-            Tags = new List<string> { "入门", "引导" }
-        },
-        new ReminderItem
-        {
             Id = "sample.daily",
-            Title = "每日工作复盘与整理明日重点",
-            Description = "配合「专注模式」完成 25 分钟回顾，并在「索引与指路」把常用目录设为路标。",
+            Title = "每日复盘",
+            Description = "",
             DueAt = new DateTimeOffset(DateTime.Today.AddHours(18)),
-            Priority = ReminderPriority.High,
+            Priority = ReminderPriority.Normal,
             RepeatRule = ReminderRepeatRule.Daily,
-            Tags = new List<string> { "复盘", "每日" }
+            Tags = new List<string> { "每日" }
         }
     };
 }

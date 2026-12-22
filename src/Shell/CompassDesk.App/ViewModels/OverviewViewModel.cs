@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CompassDesk.App.Bootstrap;
 using CompassDesk.App.Mvvm;
+using CompassDesk.Contracts;
 using CompassDesk.Contracts.Models;
 
 namespace CompassDesk.App.ViewModels;
@@ -27,12 +28,13 @@ public sealed class OverviewViewModel : ObservableObject
     private readonly Action<string> _navigateToModule;
     private readonly Action<WayfinderEntry> _openWayfinderEntry;
 
-    private string _focusSummary = "未开始专注";
-    private string _focusSubtext = "点击进入专注模式开始 25 分钟番茄钟";
+    private string _focusSummary = "未开始";
+    private string _focusSubtext = "";
     private int _pendingReminderCount;
     private int _todayFocusMinutes;
     private int _indexedCount;
     private int _loadedPluginCount;
+    private string _runtimeStatusSummary = string.Empty;
 
     public ObservableCollection<ReminderItem> UpcomingReminders { get; } = new();
     public ObservableCollection<CustomWaypoint> PinnedWaypoints { get; } = new();
@@ -44,6 +46,7 @@ public sealed class OverviewViewModel : ObservableObject
     public int TodayFocusMinutes { get => _todayFocusMinutes; set => SetProperty(ref _todayFocusMinutes, value); }
     public int IndexedCount { get => _indexedCount; set => SetProperty(ref _indexedCount, value); }
     public int LoadedPluginCount { get => _loadedPluginCount; set => SetProperty(ref _loadedPluginCount, value); }
+    public string RuntimeStatusSummary { get => _runtimeStatusSummary; set => SetProperty(ref _runtimeStatusSummary, value); }
 
     public RelayCommand QuickStartFocusCommand { get; }
     public RelayCommand NavigateZoneCommand { get; }
@@ -65,7 +68,7 @@ public sealed class OverviewViewModel : ObservableObject
             {
                 if (_host.FocusService.CurrentSnapshot.Phase == FocusPhase.Idle)
                 {
-                    _host.FocusService.Start("总览快速启动");
+                    _host.FocusService.Start("快速专注");
                 }
                 _navigateToModule("module.focus");
             }
@@ -139,7 +142,7 @@ public sealed class OverviewViewModel : ObservableObject
         PinnedWaypoints.Clear();
         if (_host.ModuleManager.IsModuleRunning("module.wayfinder") && _host.WayfinderService is not null)
         {
-            foreach (var wp in _host.WayfinderService.GetCustomWaypoints().Where(w => w.PinnedToOverview).Take(6))
+            foreach (var wp in _host.WayfinderService.GetCustomWaypoints().Where(w => w.PinnedToOverview).Take(5))
             {
                 PinnedWaypoints.Add(wp);
             }
@@ -155,29 +158,34 @@ public sealed class OverviewViewModel : ObservableObject
         {
             PluginHighlights.Add(c);
         }
-        LoadedPluginCount = _host.PluginHost?.Plugins.Count(p => p.State == PluginLoadState.Loaded) ?? 0;
+        LoadedPluginCount = _host.PluginHost.Plugins.Count(p => p.State == PluginLoadState.Loaded);
 
         if (_host.ModuleManager.IsModuleRunning("module.focus") && _host.FocusService is not null)
         {
             var snap = _host.FocusService.CurrentSnapshot;
             FocusSummary = snap.Phase switch
             {
-                FocusPhase.Focusing => $"专注中 · {snap.Remaining:mm\\:ss}",
-                FocusPhase.Paused => $"已暂停 · {snap.Remaining:mm\\:ss}",
-                FocusPhase.ShortBreak => $"短休息 · {snap.Remaining:mm\\:ss}",
-                FocusPhase.LongBreak => $"长休息 · {snap.Remaining:mm\\:ss}",
-                _ => "准备就绪"
+                FocusPhase.Focusing => $"专注中 {snap.Remaining:mm\\:ss}",
+                FocusPhase.Paused => $"已暂停 {snap.Remaining:mm\\:ss}",
+                FocusPhase.ShortBreak => $"休息中 {snap.Remaining:mm\\:ss}",
+                FocusPhase.LongBreak => $"长休中 {snap.Remaining:mm\\:ss}",
+                _ => "就绪"
             };
             FocusSubtext = snap.Phase == FocusPhase.Idle
-                ? $"当前预设：{snap.ActivePreset.Name} ({snap.ActivePreset.FocusMinutes} 分钟)"
-                : $"预设：{snap.ActivePreset.Name} · {(snap.SuppressReminderPopups ? "免打扰开启" : "允许提醒")}";
+                ? $"{snap.ActivePreset.Name}"
+                : $"{snap.ActivePreset.Name} · {(snap.SuppressReminderPopups ? "免打扰" : "允许提醒")}";
             TodayFocusMinutes = _host.FocusService.GetTodayTotalMinutes();
         }
         else
         {
-            FocusSummary = "模块已停用";
-            FocusSubtext = "可在「模块中心」随时热启用专注模式";
+            FocusSummary = "已停用";
+            FocusSubtext = "module.focus";
             TodayFocusMinutes = 0;
         }
+
+        var modules = _host.ModuleManager.GetAllModules();
+        var running = modules.Count(m => m.State == ModuleLifecycleState.Running);
+        var logLevel = _host.Diagnostics.GetMinimumLevel();
+        RuntimeStatusSummary = $"{AppMetadata.ProductName} {AppMetadata.DisplayVersion}  ·  模块 {running}/{modules.Count}  ·  待办 {PendingReminderCount}  ·  索引 {IndexedCount}  ·  插件 {LoadedPluginCount}  ·  日志 {logLevel}";
     }
 }

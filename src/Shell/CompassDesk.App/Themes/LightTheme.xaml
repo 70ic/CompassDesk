@@ -1,25 +1,25 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <SolidColorBrush x:Key="AppBgBrush" Color="#F1F5F9" />
-  <SolidColorBrush x:Key="SidebarBgBrush" Color="#FFFFFF" />
-  <SolidColorBrush x:Key="HeaderBgBrush" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="AppBgBrush" Color="#FAFAFB" />
+  <SolidColorBrush x:Key="SidebarBgBrush" Color="#F3F4F6" />
+  <SolidColorBrush x:Key="HeaderBgBrush" Color="#FAFAFB" />
   <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF" />
-  <SolidColorBrush x:Key="CardBrush" Color="#F8FAFC" />
-  <SolidColorBrush x:Key="CardHoverBrush" Color="#E2E8F0" />
+  <SolidColorBrush x:Key="CardBrush" Color="#F4F5F7" />
+  <SolidColorBrush x:Key="CardHoverBrush" Color="#EAECEF" />
   <SolidColorBrush x:Key="InputBgBrush" Color="#FFFFFF" />
-  <SolidColorBrush x:Key="BorderBrushSubtle" Color="#CBD5E1" />
+  <SolidColorBrush x:Key="BorderBrushSubtle" Color="#E2E5EC" />
 
-  <SolidColorBrush x:Key="TextPrimaryBrush" Color="#0F172A" />
-  <SolidColorBrush x:Key="TextSecondaryBrush" Color="#475569" />
-  <SolidColorBrush x:Key="TextMutedBrush" Color="#64748B" />
+  <SolidColorBrush x:Key="TextPrimaryBrush" Color="#181A20" />
+  <SolidColorBrush x:Key="TextSecondaryBrush" Color="#646B7A" />
+  <SolidColorBrush x:Key="TextMutedBrush" Color="#969DAB" />
 
-  <SolidColorBrush x:Key="AccentBrush" Color="#2563EB" />
-  <SolidColorBrush x:Key="AccentSoftBrush" Color="#DBEAFE" />
-  <SolidColorBrush x:Key="SuccessBrush" Color="#16A34A" />
-  <SolidColorBrush x:Key="SuccessSoftBrush" Color="#DCFCE7" />
-  <SolidColorBrush x:Key="WarningBrush" Color="#D97706" />
-  <SolidColorBrush x:Key="WarningSoftBrush" Color="#FEF3C7" />
-  <SolidColorBrush x:Key="DangerBrush" Color="#DC2626" />
-  <SolidColorBrush x:Key="DangerSoftBrush" Color="#FEE2E2" />
-  <SolidColorBrush x:Key="InfoBrush" Color="#0284C7" />
+  <SolidColorBrush x:Key="AccentBrush" Color="#3B6FD8" />
+  <SolidColorBrush x:Key="AccentSoftBrush" Color="#EBF1FC" />
+  <SolidColorBrush x:Key="SuccessBrush" Color="#2A9D62" />
+  <SolidColorBrush x:Key="SuccessSoftBrush" Color="#E6F6EE" />
+  <SolidColorBrush x:Key="WarningBrush" Color="#C68A1E" />
+  <SolidColorBrush x:Key="WarningSoftBrush" Color="#FDF3DF" />
+  <SolidColorBrush x:Key="DangerBrush" Color="#D1434B" />
+  <SolidColorBrush x:Key="DangerSoftBrush" Color="#FCEAEA" />
+  <SolidColorBrush x:Key="InfoBrush" Color="#2F74C0" />
 </ResourceDictionary>

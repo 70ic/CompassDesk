@@ -4,11 +4,10 @@
   <Grid Margin="0,0,4,0">
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="1.65*" />
-      <ColumnDefinition Width="14" />
+      <ColumnDefinition Width="16" />
       <ColumnDefinition Width="*" />
     </Grid.ColumnDefinitions>
 
-    <!-- 左侧：实时检索与指路结果 -->
     <Grid Grid.Column="0">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto" />
@@ -17,23 +16,28 @@
         <RowDefinition Height="*" />
       </Grid.RowDefinitions>
 
-      <DockPanel Grid.Row="0" Margin="0,0,0,10">
-        <StackPanel DockPanel.Dock="Left">
+      <Grid Grid.Row="0" Margin="0,0,0,12">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <StackPanel Grid.Column="0">
           <TextBlock Text="索引与指路" Style="{StaticResource SectionTitleStyle}" />
-          <TextBlock Text="{Binding IndexStatusText}" Style="{StaticResource MutedTextStyle}" />
+          <TextBlock Text="{Binding IndexStatusText}" Style="{StaticResource MutedTextStyle}" Margin="0,2,0,0" />
         </StackPanel>
-        <Button Content="⟳ 重建索引" Style="{StaticResource PrimaryButtonStyle}" DockPanel.Dock="Right"
-                VerticalAlignment="Center" Command="{Binding RebuildIndexCommand}" />
-      </DockPanel>
+        <Button Grid.Column="1" Content="重建索引" Style="{StaticResource AccentLinkButtonStyle}" VerticalAlignment="Center"
+                Command="{Binding RebuildIndexCommand}" />
+      </Grid>
 
       <Grid Grid.Row="1" Margin="0,0,0,8">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="10" />
-          <ColumnDefinition Width="140" />
+          <ColumnDefinition Width="8" />
+          <ColumnDefinition Width="126" />
         </Grid.ColumnDefinitions>
         <TextBox Grid.Column="0" Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}"
-                 Style="{StaticResource ModernTextBoxStyle}" ToolTip="输入文件名、关键词、路径、提醒或插件命令..." />
+                 Tag="文件名、关键词、路径…"
+                 Style="{StaticResource ModernTextBoxStyle}" />
         <ComboBox Grid.Column="2" ItemsSource="{Binding KindFilters}" SelectedItem="{Binding SelectedFilter}"
                   DisplayMemberPath="Label" Style="{StaticResource ModernComboBoxStyle}" />
       </Grid>
@@ -44,33 +48,31 @@
         <ItemsControl ItemsSource="{Binding Results}">
           <ItemsControl.ItemTemplate>
             <DataTemplate>
-              <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,8" Padding="12">
-                <DockPanel>
-                  <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0">
-                    <Button Content="打开" Style="{StaticResource PrimaryButtonStyle}" Padding="10,4" Margin="0,0,5,0"
+              <Border Style="{StaticResource HoverRowBorderStyle}" Background="{DynamicResource SurfaceBrush}" Margin="0,0,0,6" Padding="12,10">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <StackPanel Grid.Column="0">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+                      <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,8,0" />
+                      <TextBlock Text="{Binding Kind}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding BreadcrumbGuide}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                    <Button Content="打开" Style="{StaticResource AccentLinkButtonStyle}"
                             Command="{Binding DataContext.OpenEntryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                             CommandParameter="{Binding}" />
-                    <Button Content="定位" Style="{StaticResource SecondaryButtonStyle}" Padding="10,4" Margin="0,0,5,0"
+                    <Button Content="定位" Style="{StaticResource HoverLinkButtonStyle}"
                             Command="{Binding DataContext.RevealEntryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                             CommandParameter="{Binding}" />
-                    <Button Content="复制" Style="{StaticResource SecondaryButtonStyle}" Padding="10,4"
+                    <Button Content="复制" Style="{StaticResource HoverLinkButtonStyle}"
                             Command="{Binding DataContext.CopyPathCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                             CommandParameter="{Binding}" />
                   </StackPanel>
-                  <StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                      <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" Margin="0,0,8,0" />
-                      <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="4" Padding="6,1" Margin="0,0,6,0">
-                        <TextBlock Text="{Binding Kind}" FontSize="10" Foreground="{DynamicResource AccentBrush}" />
-                      </Border>
-                      <Border Background="{DynamicResource CardBrush}" CornerRadius="4" Padding="6,1">
-                        <TextBlock Text="{Binding SourceName}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" />
-                      </Border>
-                    </StackPanel>
-                    <TextBlock Text="{Binding BreadcrumbGuide}" Foreground="{DynamicResource InfoBrush}" FontSize="11" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Text="{Binding GuideNote}" Style="{StaticResource MutedTextStyle}" Margin="0,2,0,0" />
-                  </StackPanel>
-                </DockPanel>
+                </Grid>
               </Border>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
@@ -78,44 +80,42 @@
       </ScrollViewer>
     </Grid>
 
-    <!-- 右侧：自定义路标管理 & 索引目录配置 -->
     <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
       <StackPanel>
-        <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+        <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
           <StackPanel>
-            <TextBlock Text="添加自定义路标" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,8" />
-            <TextBlock Text="路标名称" Style="{StaticResource MutedTextStyle}" Margin="0,0,0,2" />
-            <TextBox Text="{Binding NewWpTitle, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,6" />
-            <TextBlock Text="目标路径（文件夹/文件/URL）" Style="{StaticResource MutedTextStyle}" Margin="0,0,0,2" />
-            <TextBox Text="{Binding NewWpPath, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,6" />
-            <TextBlock Text="分类 / 关键词（逗号分隔）" Style="{StaticResource MutedTextStyle}" Margin="0,0,0,2" />
+            <TextBlock Text="自定义路标" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,10" />
+            <TextBox Text="{Binding NewWpTitle, UpdateSourceTrigger=PropertyChanged}" Tag="名称" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,6" />
+            <TextBox Text="{Binding NewWpPath, UpdateSourceTrigger=PropertyChanged}" Tag="路径或 URL" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,6" />
             <Grid Margin="0,0,0,6">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="6" />
                 <ColumnDefinition Width="*" />
               </Grid.ColumnDefinitions>
-              <TextBox Grid.Column="0" Text="{Binding NewWpCategory}" Style="{StaticResource ModernTextBoxStyle}" />
-              <TextBox Grid.Column="2" Text="{Binding NewWpKeywords}" Style="{StaticResource ModernTextBoxStyle}" />
+              <TextBox Grid.Column="0" Text="{Binding NewWpCategory}" Tag="分类" Style="{StaticResource ModernTextBoxStyle}" />
+              <TextBox Grid.Column="2" Text="{Binding NewWpKeywords}" Tag="关键词" Style="{StaticResource ModernTextBoxStyle}" />
             </Grid>
-            <TextBlock Text="指路说明" Style="{StaticResource MutedTextStyle}" Margin="0,0,0,2" />
-            <TextBox Text="{Binding NewWpNote}" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,8" />
-            <Button Content="+ 收藏路标" Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Left"
-                    Command="{Binding AddWaypointCommand}" />
+            <TextBox Text="{Binding NewWpNote}" Tag="说明（可选）" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,10" />
+            <Button Content="+ 收藏" Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Left" Command="{Binding AddWaypointCommand}" />
 
-            <ItemsControl ItemsSource="{Binding CustomWaypoints}" Margin="0,10,0,0">
+            <ItemsControl ItemsSource="{Binding CustomWaypoints}" Margin="0,12,0,0">
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                  <Border Style="{StaticResource SubCardBorderStyle}" Margin="0,0,0,6" Padding="8">
-                    <DockPanel>
-                      <Button Content="删" Style="{StaticResource DangerButtonStyle}" Padding="6,2" DockPanel.Dock="Right"
-                              Command="{Binding DataContext.DeleteWaypointCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                              CommandParameter="{Binding}" />
-                      <StackPanel>
-                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12" />
+                  <Border Style="{StaticResource HoverRowBorderStyle}" Margin="0,0,0,2">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="0">
+                        <TextBlock Text="{Binding Title}" FontSize="12.5" />
                         <TextBlock Text="{Binding TargetPath}" Style="{StaticResource MutedTextStyle}" FontSize="11" TextTrimming="CharacterEllipsis" />
                       </StackPanel>
-                    </DockPanel>
+                      <Button Grid.Column="1" Content="删" Style="{StaticResource DangerLinkButtonStyle}" VerticalAlignment="Center"
+                              Command="{Binding DataContext.DeleteWaypointCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                              CommandParameter="{Binding}" />
+                    </Grid>
                   </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
@@ -125,30 +125,32 @@
 
         <Border Style="{StaticResource CardBorderStyle}">
           <StackPanel>
-            <TextBlock Text="本机索引目录" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,8" />
-            <TextBlock Text="显示名" Style="{StaticResource MutedTextStyle}" Margin="0,0,0,2" />
-            <TextBox Text="{Binding NewRootName}" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,6" />
-            <TextBlock Text="文件夹路径" Style="{StaticResource MutedTextStyle}" Margin="0,0,0,2" />
-            <TextBox Text="{Binding NewRootPath}" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,6" />
-            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-              <TextBlock Text="扫描深度:" VerticalAlignment="Center" Margin="0,0,6,0" Style="{StaticResource MutedTextStyle}" />
-              <TextBox Text="{Binding NewRootDepth}" Style="{StaticResource ModernTextBoxStyle}" Width="50" Margin="0,0,8,0" />
-              <Button Content="+ 添加目录" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding AddIndexRootCommand}" />
+            <TextBlock Text="索引目录" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,10" />
+            <TextBox Text="{Binding NewRootName, UpdateSourceTrigger=PropertyChanged}" Tag="显示名" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,6" />
+            <TextBox Text="{Binding NewRootPath, UpdateSourceTrigger=PropertyChanged}" Tag="目录路径" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,6" />
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+              <TextBlock Text="深度" VerticalAlignment="Center" Margin="0,0,6,0" Style="{StaticResource MutedTextStyle}" />
+              <TextBox Text="{Binding NewRootDepth}" Style="{StaticResource ModernTextBoxStyle}" Width="50" Margin="0,0,10,0" />
+              <Button Content="+ 添加" Style="{StaticResource AccentLinkButtonStyle}" Command="{Binding AddIndexRootCommand}" />
             </StackPanel>
 
             <ItemsControl ItemsSource="{Binding IndexRoots}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                  <Border Style="{StaticResource SubCardBorderStyle}" Margin="0,0,0,6" Padding="8">
-                    <DockPanel>
-                      <Button Content="移" Style="{StaticResource DangerButtonStyle}" Padding="6,2" DockPanel.Dock="Right"
-                              Command="{Binding DataContext.RemoveIndexRootCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                              CommandParameter="{Binding}" />
-                      <StackPanel>
-                        <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="12" />
+                  <Border Style="{StaticResource HoverRowBorderStyle}" Margin="0,0,0,2">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="0">
+                        <TextBlock Text="{Binding DisplayName}" FontSize="12.5" />
                         <TextBlock Text="{Binding RootPath}" Style="{StaticResource MutedTextStyle}" FontSize="11" TextTrimming="CharacterEllipsis" />
                       </StackPanel>
-                    </DockPanel>
+                      <Button Grid.Column="1" Content="移" Style="{StaticResource DangerLinkButtonStyle}" VerticalAlignment="Center"
+                              Command="{Binding DataContext.RemoveIndexRootCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                              CommandParameter="{Binding}" />
+                    </Grid>
                   </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>

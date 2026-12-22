@@ -3,74 +3,104 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="0,0,4,16">
-      <TextBlock Text="工作台总览" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,4" />
-      <TextBlock Text="分区化桌面工作台：一眼掌握日常提醒、专注状态、常用指路与插件扩展。" Style="{StaticResource MutedTextStyle}" Margin="0,0,0,16" />
+      <TextBlock Text="总览" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,18" />
 
-      <!-- 顶部四项关键指标 -->
-      <UniformGrid Columns="4" Margin="0,0,0,16">
-        <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,10,0">
+      <!-- 顶部精简指标条（悬浮高亮可点击） -->
+      <UniformGrid Columns="4" Margin="0,0,0,22">
+        <Button Command="{Binding NavigateZoneCommand}" CommandParameter="module.reminders"
+                Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Left" Padding="0" Margin="0,0,14,0" Cursor="Hand">
+          <Button.Template>
+            <ControlTemplate TargetType="Button">
+              <Border Style="{StaticResource HoverRowBorderStyle}" Padding="14,12" Background="{DynamicResource SurfaceBrush}">
+                <ContentPresenter />
+              </Border>
+            </ControlTemplate>
+          </Button.Template>
           <StackPanel>
-            <TextBlock Text="⏰ 待办提醒" Style="{StaticResource MutedTextStyle}" />
-            <TextBlock Text="{Binding PendingReminderCount}" FontSize="28" FontWeight="Bold" Margin="0,6,0,2" Foreground="{DynamicResource WarningBrush}" />
-            <Button Content="查看提醒 →" Style="{StaticResource SecondaryButtonStyle}" Margin="0,6,0,0"
-                    Command="{Binding NavigateZoneCommand}" CommandParameter="module.reminders" />
+            <TextBlock Text="待办提醒" Style="{StaticResource MutedTextStyle}" />
+            <TextBlock Text="{Binding PendingReminderCount}" FontSize="26" FontWeight="SemiBold" Margin="0,4,0,0" Foreground="{DynamicResource TextPrimaryBrush}" />
           </StackPanel>
-        </Border>
-        <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,10,0">
+        </Button>
+
+        <Button Command="{Binding QuickStartFocusCommand}"
+                Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Left" Padding="0" Margin="0,0,14,0" Cursor="Hand">
+          <Button.Template>
+            <ControlTemplate TargetType="Button">
+              <Border Style="{StaticResource HoverRowBorderStyle}" Padding="14,12" Background="{DynamicResource SurfaceBrush}">
+                <ContentPresenter />
+              </Border>
+            </ControlTemplate>
+          </Button.Template>
           <StackPanel>
-            <TextBlock Text="🎯 今日专注(分钟)" Style="{StaticResource MutedTextStyle}" />
-            <TextBlock Text="{Binding TodayFocusMinutes}" FontSize="28" FontWeight="Bold" Margin="0,6,0,2" Foreground="{DynamicResource SuccessBrush}" />
-            <Button Content="开始专注 →" Style="{StaticResource PrimaryButtonStyle}" Margin="0,6,0,0"
-                    Command="{Binding QuickStartFocusCommand}" />
+            <TextBlock Text="今日专注 (分)" Style="{StaticResource MutedTextStyle}" />
+            <TextBlock Text="{Binding TodayFocusMinutes}" FontSize="26" FontWeight="SemiBold" Margin="0,4,0,0" Foreground="{DynamicResource TextPrimaryBrush}" />
           </StackPanel>
-        </Border>
-        <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,10,0">
+        </Button>
+
+        <Button Command="{Binding NavigateZoneCommand}" CommandParameter="module.wayfinder"
+                Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Left" Padding="0" Margin="0,0,14,0" Cursor="Hand">
+          <Button.Template>
+            <ControlTemplate TargetType="Button">
+              <Border Style="{StaticResource HoverRowBorderStyle}" Padding="14,12" Background="{DynamicResource SurfaceBrush}">
+                <ContentPresenter />
+              </Border>
+            </ControlTemplate>
+          </Button.Template>
           <StackPanel>
-            <TextBlock Text="🧭 已索引条目" Style="{StaticResource MutedTextStyle}" />
-            <TextBlock Text="{Binding IndexedCount}" FontSize="28" FontWeight="Bold" Margin="0,6,0,2" Foreground="{DynamicResource InfoBrush}" />
-            <Button Content="打开指路 →" Style="{StaticResource SecondaryButtonStyle}" Margin="0,6,0,0"
-                    Command="{Binding NavigateZoneCommand}" CommandParameter="module.wayfinder" />
+            <TextBlock Text="指路索引" Style="{StaticResource MutedTextStyle}" />
+            <TextBlock Text="{Binding IndexedCount}" FontSize="26" FontWeight="SemiBold" Margin="0,4,0,0" Foreground="{DynamicResource TextPrimaryBrush}" />
           </StackPanel>
-        </Border>
-        <Border Style="{StaticResource CardBorderStyle}">
+        </Button>
+
+        <Button Command="{Binding NavigateZoneCommand}" CommandParameter="module.plugins"
+                Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Left" Padding="0" Cursor="Hand">
+          <Button.Template>
+            <ControlTemplate TargetType="Button">
+              <Border Style="{StaticResource HoverRowBorderStyle}" Padding="14,12" Background="{DynamicResource SurfaceBrush}">
+                <ContentPresenter />
+              </Border>
+            </ControlTemplate>
+          </Button.Template>
           <StackPanel>
-            <TextBlock Text="🧩 已加载插件" Style="{StaticResource MutedTextStyle}" />
-            <TextBlock Text="{Binding LoadedPluginCount}" FontSize="28" FontWeight="Bold" Margin="0,6,0,2" Foreground="{DynamicResource AccentBrush}" />
-            <Button Content="插件扩展 →" Style="{StaticResource SecondaryButtonStyle}" Margin="0,6,0,0"
-                    Command="{Binding NavigateZoneCommand}" CommandParameter="module.plugins" />
+            <TextBlock Text="已加载插件" Style="{StaticResource MutedTextStyle}" />
+            <TextBlock Text="{Binding LoadedPluginCount}" FontSize="26" FontWeight="SemiBold" Margin="0,4,0,0" Foreground="{DynamicResource TextPrimaryBrush}" />
           </StackPanel>
-        </Border>
+        </Button>
       </UniformGrid>
 
-      <!-- 两列分区卡片 -->
-      <Grid>
+      <!-- 两列内容 -->
+      <Grid Margin="0,0,0,20">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="16" />
+          <ColumnDefinition Width="18" />
           <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <!-- 左列：近期提醒 + 专注状态 -->
         <StackPanel Grid.Column="0">
-          <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+          <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,16">
             <StackPanel>
-              <DockPanel Margin="0,0,0,10">
-                <TextBlock Text="近期提醒" Style="{StaticResource CardTitleStyle}" DockPanel.Dock="Left" />
-                <Button Content="管理全部" Style="{StaticResource SecondaryButtonStyle}" DockPanel.Dock="Right" Padding="10,3"
+              <Grid Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="近期提醒" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Content="全部 →" Style="{StaticResource AccentLinkButtonStyle}"
                         Command="{Binding NavigateZoneCommand}" CommandParameter="module.reminders" />
-              </DockPanel>
+              </Grid>
               <ItemsControl ItemsSource="{Binding UpcomingReminders}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
-                    <Border Style="{StaticResource SubCardBorderStyle}" Margin="0,0,0,8">
-                      <DockPanel>
-                        <TextBlock Text="{Binding DueAt, StringFormat={}{0:MM-dd HH:mm}}" DockPanel.Dock="Right"
-                                   Foreground="{DynamicResource WarningBrush}" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center" />
-                        <StackPanel>
-                          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
-                          <TextBlock Text="{Binding Description}" Style="{StaticResource MutedTextStyle}" MaxHeight="34" />
-                        </StackPanel>
-                      </DockPanel>
+                    <Border Style="{StaticResource HoverRowBorderStyle}" Margin="0,0,0,2">
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="{Binding Title}" FontSize="13.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1" Text="{Binding DueAt, StringFormat={}{0:MM-dd HH:mm}}"
+                                   Foreground="{DynamicResource TextMutedBrush}" FontSize="12" Margin="12,0,0,0" VerticalAlignment="Center" />
+                      </Grid>
                     </Border>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
@@ -79,43 +109,56 @@
           </Border>
 
           <Border Style="{StaticResource CardBorderStyle}">
-            <StackPanel>
-              <TextBlock Text="当前专注状态" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,8" />
-              <TextBlock Text="{Binding FocusSummary}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" />
-              <TextBlock Text="{Binding FocusSubtext}" Style="{StaticResource MutedTextStyle}" Margin="0,4,0,12" />
-              <Button Content="进入专注模式" Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Left"
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <StackPanel Grid.Column="0">
+                <TextBlock Text="专注状态" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,6" />
+                <TextBlock Text="{Binding FocusSummary}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
+                <TextBlock Text="{Binding FocusSubtext}" Style="{StaticResource MutedTextStyle}" Margin="0,2,0,0" />
+              </StackPanel>
+              <Button Grid.Column="1" Content="进入 →" Style="{StaticResource AccentLinkButtonStyle}" VerticalAlignment="Center"
                       Command="{Binding NavigateZoneCommand}" CommandParameter="module.focus" />
-            </StackPanel>
+            </Grid>
           </Border>
         </StackPanel>
 
-        <!-- 右列：置顶常用路标 + 插件动态 -->
         <StackPanel Grid.Column="2">
-          <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+          <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,16">
             <StackPanel>
-              <DockPanel Margin="0,0,0,10">
-                <TextBlock Text="置顶常用路标" Style="{StaticResource CardTitleStyle}" DockPanel.Dock="Left" />
-                <Button Content="全部索引" Style="{StaticResource SecondaryButtonStyle}" DockPanel.Dock="Right" Padding="10,3"
+              <Grid Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="常用路标" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Content="全部 →" Style="{StaticResource AccentLinkButtonStyle}"
                         Command="{Binding NavigateZoneCommand}" CommandParameter="module.wayfinder" />
-              </DockPanel>
+              </Grid>
               <ItemsControl ItemsSource="{Binding PinnedWaypoints}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
-                    <Border Style="{StaticResource SubCardBorderStyle}" Margin="0,0,0,8">
-                      <DockPanel>
-                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
-                          <Button Content="打开" Style="{StaticResource PrimaryButtonStyle}" Padding="10,4" Margin="0,0,6,0"
+                    <Border Style="{StaticResource HoverRowBorderStyle}" Margin="0,0,0,2">
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Title}" FontSize="13.5" />
+                          <TextBlock Text="{Binding TargetPath}" Style="{StaticResource MutedTextStyle}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                          <Button Content="打开" Style="{StaticResource AccentLinkButtonStyle}"
                                   Command="{Binding DataContext.OpenWaypointCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                   CommandParameter="{Binding}" />
-                          <Button Content="定位" Style="{StaticResource SecondaryButtonStyle}" Padding="10,4"
+                          <Button Content="定位" Style="{StaticResource HoverLinkButtonStyle}"
                                   Command="{Binding DataContext.RevealWaypointCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                   CommandParameter="{Binding}" />
                         </StackPanel>
-                        <StackPanel>
-                          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
-                          <TextBlock Text="{Binding TargetPath}" Style="{StaticResource MutedTextStyle}" TextTrimming="CharacterEllipsis" />
-                        </StackPanel>
-                      </DockPanel>
+                      </Grid>
                     </Border>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
@@ -125,21 +168,26 @@
 
           <Border Style="{StaticResource CardBorderStyle}">
             <StackPanel>
-              <DockPanel Margin="0,0,0,10">
-                <TextBlock Text="已注册插件扩展" Style="{StaticResource CardTitleStyle}" DockPanel.Dock="Left" />
-                <Button Content="模块中心" Style="{StaticResource SecondaryButtonStyle}" DockPanel.Dock="Right" Padding="10,3"
-                        Command="{Binding NavigateZoneCommand}" CommandParameter="module.modules" />
-              </DockPanel>
+              <Grid Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="插件扩展" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Content="管理 →" Style="{StaticResource AccentLinkButtonStyle}"
+                        Command="{Binding NavigateZoneCommand}" CommandParameter="module.plugins" />
+              </Grid>
               <ItemsControl ItemsSource="{Binding PluginHighlights}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
-                    <Border Style="{StaticResource SubCardBorderStyle}" Margin="0,0,0,8">
+                    <Border Style="{StaticResource HoverRowBorderStyle}" Margin="0,0,0,2">
                       <StackPanel>
                         <StackPanel Orientation="Horizontal">
-                          <TextBlock Text="{Binding IconGlyph}" Margin="0,0,6,0" />
-                          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                          <TextBlock Text="{Binding IconGlyph}" FontFamily="Segoe MDL2 Assets" FontSize="12.5"
+                                     Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                          <TextBlock Text="{Binding Title}" FontSize="13.5" />
                         </StackPanel>
-                        <TextBlock Text="{Binding Description}" Style="{StaticResource MutedTextStyle}" Margin="0,4,0,0" />
+                        <TextBlock Text="{Binding Description}" Style="{StaticResource MutedTextStyle}" FontSize="11.5" Margin="20,2,0,0" />
                       </StackPanel>
                     </Border>
                   </DataTemplate>
@@ -147,6 +195,22 @@
               </ItemsControl>
             </StackPanel>
           </Border>
+        </StackPanel>
+      </Grid>
+
+      <!-- 原底边栏状态信息移至总览底部 -->
+      <Grid Margin="2,6,2,0">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Grid.Column="0" Text="{Binding RuntimeStatusSummary}" FontSize="12"
+                   Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button Content="模块中心" Style="{StaticResource HoverLinkButtonStyle}" Margin="0,0,6,0"
+                  Command="{Binding NavigateZoneCommand}" CommandParameter="module.modules" />
+          <Button Content="日志排查" Style="{StaticResource HoverLinkButtonStyle}"
+                  Command="{Binding NavigateZoneCommand}" CommandParameter="module.diagnostics" />
         </StackPanel>
       </Grid>
     </StackPanel>

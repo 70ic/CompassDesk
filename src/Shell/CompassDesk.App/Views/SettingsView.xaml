@@ -3,71 +3,68 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="0,0,4,16">
-      <TextBlock Text="自定义与设置" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,4" />
-      <TextBlock Text="自定义外观主题、分区显示顺序与启用状态、提醒轮询间隔以及管理外部插件。" Style="{StaticResource MutedTextStyle}" Margin="0,0,0,12" />
-      <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource InfoBrush}" FontSize="12" Margin="0,0,0,10" />
+      <TextBlock Text="设置" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,10" />
+      <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource InfoBrush}" FontSize="12" Margin="2,0,0,10" />
 
-      <!-- 外观与基础参数 -->
       <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
         <StackPanel>
-          <TextBlock Text="外观与运行参数" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,10" />
+          <TextBlock Text="外观" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,10" />
           <WrapPanel VerticalAlignment="Center">
-            <TextBlock Text="主题模式:" VerticalAlignment="Center" Margin="0,0,8,0" Style="{StaticResource MutedTextStyle}" />
-            <ComboBox ItemsSource="{Binding ThemeModes}" SelectedItem="{Binding SelectedTheme}" Style="{StaticResource ModernComboBoxStyle}" Width="110" Margin="0,0,20,0" />
+            <TextBlock Text="主题" VerticalAlignment="Center" Margin="0,0,8,0" Style="{StaticResource MutedTextStyle}" />
+            <ComboBox ItemsSource="{Binding ThemeModes}" SelectedItem="{Binding SelectedTheme}" Style="{StaticResource ModernComboBoxStyle}" Width="106" Margin="0,0,22,0" />
 
-            <TextBlock Text="强调色:" VerticalAlignment="Center" Margin="0,0,8,0" Style="{StaticResource MutedTextStyle}" />
-            <ItemsControl ItemsSource="{Binding AccentPresets}" Margin="0,0,20,0">
+            <TextBlock Text="强调色" VerticalAlignment="Center" Margin="0,0,8,0" Style="{StaticResource MutedTextStyle}" />
+            <ItemsControl ItemsSource="{Binding AccentPresets}" Margin="0,0,22,0">
               <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                  <StackPanel Orientation="Horizontal" />
-                </ItemsPanelTemplate>
+                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
               </ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                  <Button Content="●" Foreground="{Binding}" FontSize="18" Background="Transparent" BorderThickness="0" Padding="4,0" Cursor="Hand"
+                  <Button Content="●" Foreground="{Binding}" FontSize="16" Background="Transparent" BorderThickness="0" Padding="4,0" Cursor="Hand"
                           Command="{Binding DataContext.SelectAccentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                           CommandParameter="{Binding}" />
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
 
-            <TextBlock Text="提醒轮询(秒):" VerticalAlignment="Center" Margin="0,0,8,0" Style="{StaticResource MutedTextStyle}" />
-            <TextBox Text="{Binding PollIntervalSeconds}" Style="{StaticResource ModernTextBoxStyle}" Width="60" Margin="0,0,16,0" />
+            <TextBlock Text="轮询(秒)" VerticalAlignment="Center" Margin="0,0,8,0" Style="{StaticResource MutedTextStyle}" />
+            <TextBox Text="{Binding PollIntervalSeconds}" Style="{StaticResource ModernTextBoxStyle}" Width="56" Margin="0,0,18,0" />
 
-            <Button Content="打开数据目录" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding OpenDataFolderCommand}" />
+            <Button Content="数据目录" Style="{StaticResource HoverLinkButtonStyle}" Command="{Binding OpenDataFolderCommand}" />
           </WrapPanel>
         </StackPanel>
       </Border>
 
-      <!-- 分区自定义 -->
       <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
         <StackPanel>
-          <TextBlock Text="分区布局自定义（实时更新左侧导航栏）" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,10" />
+          <TextBlock Text="模块顺序" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,8" />
           <ItemsControl ItemsSource="{Binding Zones}">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
-                <Border Style="{StaticResource SubCardBorderStyle}" Margin="0,0,0,8">
-                  <DockPanel>
-                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
-                      <CheckBox Content="显示" IsChecked="{Binding Enabled}" Margin="0,0,12,0"
+                <Border Style="{StaticResource HoverRowBorderStyle}" Margin="0,0,0,2">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding IconGlyph}" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                                 Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                      <TextBlock Text="{Binding DisplayName}" FontSize="13" Margin="0,0,8,0" />
+                      <TextBlock Text="{Binding ZoneId}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11.5" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                      <CheckBox Content="显示" IsChecked="{Binding Enabled}" Margin="0,0,10,0"
                                 Command="{Binding DataContext.ToggleZoneEnabledCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                 CommandParameter="{Binding}" />
-                      <Button Content="↑ 上移" Style="{StaticResource SecondaryButtonStyle}" Padding="8,4" Margin="0,0,6,0"
+                      <Button Content="↑" Style="{StaticResource HoverLinkButtonStyle}" Padding="4,2"
                               Command="{Binding DataContext.MoveZoneUpCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                               CommandParameter="{Binding}" />
-                      <Button Content="↓ 下移" Style="{StaticResource SecondaryButtonStyle}" Padding="8,4"
+                      <Button Content="↓" Style="{StaticResource HoverLinkButtonStyle}" Padding="4,2"
                               Command="{Binding DataContext.MoveZoneDownCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                               CommandParameter="{Binding}" />
                     </StackPanel>
-                    <StackPanel>
-                      <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="{Binding IconGlyph}" Margin="0,0,6,0" />
-                        <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" Margin="0,0,8,0" />
-                        <TextBlock Text="{Binding ZoneId}" Style="{StaticResource MutedTextStyle}" />
-                      </StackPanel>
-                      <TextBlock Text="{Binding Description}" Style="{StaticResource MutedTextStyle}" Margin="0,2,0,0" />
-                    </StackPanel>
-                  </DockPanel>
+                  </Grid>
                 </Border>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
@@ -75,45 +72,43 @@
         </StackPanel>
       </Border>
 
-      <!-- 插件管理 -->
       <Border Style="{StaticResource CardBorderStyle}">
         <StackPanel>
-          <DockPanel Margin="0,0,0,10">
-            <StackPanel DockPanel.Dock="Left">
-              <TextBlock Text="插件管理" Style="{StaticResource CardTitleStyle}" />
-              <TextBlock Text="{Binding PluginDirectory, StringFormat=插件目录：{0}}" Style="{StaticResource MutedTextStyle}" />
+          <Grid Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="插件管理" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+              <Button Content="目录" Style="{StaticResource HoverLinkButtonStyle}" Margin="0,0,8,0" Command="{Binding OpenPluginFolderCommand}" />
+              <Button Content="重扫" Style="{StaticResource AccentLinkButtonStyle}" Command="{Binding ReloadPluginsCommand}" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-              <Button Content="打开插件目录" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,0" Command="{Binding OpenPluginFolderCommand}" />
-              <Button Content="⟳ 重新扫描" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding ReloadPluginsCommand}" />
-            </StackPanel>
-          </DockPanel>
+          </Grid>
           <ItemsControl ItemsSource="{Binding Plugins}">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
-                <Border Style="{StaticResource SubCardBorderStyle}" Margin="0,0,0,8">
-                  <DockPanel>
-                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
-                      <Border Background="{DynamicResource CardHoverBrush}" CornerRadius="4" Padding="6,3" Margin="0,0,6,0">
-                        <TextBlock Text="{Binding Tier}" FontSize="10.5" Foreground="{DynamicResource TextPrimaryBrush}" />
-                      </Border>
-                      <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="4" Padding="8,3" Margin="0,0,8,0">
-                        <TextBlock Text="{Binding State}" FontSize="11" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" />
-                      </Border>
-                      <Button Content="启用 / 禁用" Style="{StaticResource SecondaryButtonStyle}" Padding="10,4"
+                <Border Style="{StaticResource HoverRowBorderStyle}" Margin="0,0,0,2">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                      <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{Binding Manifest.Name}" FontSize="13" Margin="0,0,8,0" />
+                        <TextBlock Text="{Binding Manifest.Version, StringFormat=v{0}}" Style="{StaticResource MutedTextStyle}" Margin="0,0,8,0" />
+                        <TextBlock Text="{Binding Tier}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11.5" VerticalAlignment="Center" />
+                      </StackPanel>
+                      <TextBlock Text="{Binding ErrorMessage}" Foreground="{DynamicResource DangerBrush}" FontSize="11" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding State}" FontSize="11.5" Foreground="{DynamicResource AccentBrush}" Margin="0,0,10,0" VerticalAlignment="Center" />
+                      <Button Content="启 / 禁" Style="{StaticResource HoverLinkButtonStyle}"
                               Command="{Binding DataContext.TogglePluginCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                               CommandParameter="{Binding}" />
                     </StackPanel>
-                    <StackPanel>
-                      <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="{Binding Manifest.Name}" FontWeight="SemiBold" Margin="0,0,8,0" />
-                        <TextBlock Text="{Binding Manifest.Version, StringFormat=v{0}}" Style="{StaticResource MutedTextStyle}" Margin="0,0,8,0" />
-                        <TextBlock Text="{Binding Manifest.Author}" Style="{StaticResource MutedTextStyle}" />
-                      </StackPanel>
-                      <TextBlock Text="{Binding Manifest.Description}" Style="{StaticResource MutedTextStyle}" Margin="0,2,0,0" />
-                      <TextBlock Text="{Binding ErrorMessage}" Foreground="{DynamicResource DangerBrush}" FontSize="11" Margin="0,2,0,0" />
-                    </StackPanel>
-                  </DockPanel>
+                  </Grid>
                 </Border>
               </DataTemplate>
             </ItemsControl.ItemTemplate>

@@ -235,7 +235,8 @@ public sealed class WayfinderViewModel : ObservableObject
         Results.Clear();
         if (_host.WayfinderService is null) return;
 
-        var matches = _host.WayfinderService.Search(SearchQuery, SelectedFilter.Kind, limit: 80);
+        var limit = string.IsNullOrWhiteSpace(SearchQuery) ? 20 : 50;
+        var matches = _host.WayfinderService.Search(SearchQuery, SelectedFilter.Kind, limit: limit);
         foreach (var m in matches)
         {
             Results.Add(m);

@@ -16,7 +16,7 @@ public sealed class FocusModule : IWorkspaceModule
         Version = AppMetadata.DisplayVersion,
         Category = ModuleCategory.Productivity,
         Description = "番茄钟与自定义专注计时器、休息轮换、专注期免打扰状态发布与今日统计。",
-        IconGlyph = "🎯",
+        IconGlyph = "\uE916",
         DefaultOrder = 2,
         IsCoreModule = false,
         Dependencies = Array.Empty<string>(),

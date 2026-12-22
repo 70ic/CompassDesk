@@ -4,7 +4,10 @@
         xmlns:vm="clr-namespace:CompassDesk.App.ViewModels"
         xmlns:views="clr-namespace:CompassDesk.App.Views"
         Title="{Binding ProductTitle}"
-        Width="1260" Height="800" MinWidth="980" MinHeight="640"
+        Background="{DynamicResource AppBgBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        FontFamily="Microsoft YaHei UI, Segoe UI, sans-serif"
+        Width="1220" Height="780" MinWidth="960" MinHeight="620"
         WindowStartupLocation="CenterScreen"
         KeyDown="MainWindow_OnKeyDown">
   <Window.Resources>
@@ -39,41 +42,24 @@
 
   <Grid>
     <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="228" />
+      <ColumnDefinition Width="204" />
       <ColumnDefinition Width="*" />
     </Grid.ColumnDefinitions>
-    <Grid.RowDefinitions>
-      <RowDefinition Height="*" />
-      <RowDefinition Height="30" />
-    </Grid.RowDefinitions>
 
-    <!-- 左侧分区导航栏 -->
-    <Border Grid.Column="0" Grid.Row="0" Background="{DynamicResource SidebarBgBrush}"
-            BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="0,0,1,0" Padding="14">
+    <!-- 左侧极简导航栏（无分割线、无快捷键提示卡） -->
+    <Border Grid.Column="0" Background="{DynamicResource SidebarBgBrush}" BorderThickness="0" Padding="14,18">
       <DockPanel>
-        <StackPanel DockPanel.Dock="Top" Margin="4,4,4,20">
-          <TextBlock Text="🧭 CompassDesk" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
-          <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-            <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="4" Padding="6,1" Margin="0,0,6,0">
-              <TextBlock Text="{Binding VersionBadge}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
-            </Border>
-            <TextBlock Text="模块化工作台" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-          </StackPanel>
+        <StackPanel DockPanel.Dock="Top" Margin="10,0,0,22" Orientation="Horizontal">
+          <TextBlock Text="CompassDesk" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding VersionShort}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="6,2,0,0" VerticalAlignment="Center" />
         </StackPanel>
-
-        <Border DockPanel.Dock="Bottom" Style="{StaticResource SubCardBorderStyle}" Padding="10">
-          <StackPanel>
-            <TextBlock Text="快捷键提示" FontWeight="SemiBold" FontSize="11" Margin="0,0,0,3" />
-            <TextBlock Text="Ctrl + K：快速指路搜索" Style="{StaticResource MutedTextStyle}" FontSize="11" />
-          </StackPanel>
-        </Border>
 
         <ItemsControl ItemsSource="{Binding NavigationZones}">
           <ItemsControl.ItemTemplate>
             <DataTemplate>
               <Button Command="{Binding DataContext.SelectZoneCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                       CommandParameter="{Binding}"
-                      Margin="0,0,0,4">
+                      Margin="0,0,0,2">
                 <Button.Style>
                   <Style TargetType="Button" BasedOn="{StaticResource NavButtonStyle}">
                     <Style.Triggers>
@@ -86,8 +72,17 @@
                   </Style>
                 </Button.Style>
                 <StackPanel Orientation="Horizontal">
-                  <TextBlock Text="{Binding IconGlyph}" FontSize="15" Margin="0,0,10,0" VerticalAlignment="Center" />
-                  <TextBlock Text="{Binding DisplayName}" FontSize="13.5" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding IconGlyph}"
+                             FontFamily="Segoe MDL2 Assets"
+                             FontSize="13.5"
+                             Width="18"
+                             Margin="0,0,10,0"
+                             VerticalAlignment="Center"
+                             Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                  <TextBlock Text="{Binding DisplayName}"
+                             FontSize="13"
+                             VerticalAlignment="Center"
+                             Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                 </StackPanel>
               </Button>
             </DataTemplate>
@@ -96,66 +91,59 @@
       </DockPanel>
     </Border>
 
-    <!-- 右侧主工作区 -->
-    <Grid Grid.Column="1" Grid.Row="0">
+    <!-- 右侧主工作区（顶栏无缝融入背景，底边栏已移至总览） -->
+    <Grid Grid.Column="1" Background="{DynamicResource AppBgBrush}">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
         <RowDefinition Height="*" />
       </Grid.RowDefinitions>
 
-      <!-- 顶部全局指路搜索与专注胶囊 -->
-      <Border Grid.Row="0" Background="{DynamicResource HeaderBgBrush}"
-              BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="0,0,0,1" Padding="18,12">
-        <DockPanel>
-          <Button DockPanel.Dock="Right" Content="{Binding FocusPillText}" Style="{StaticResource SecondaryButtonStyle}"
-                  Command="{Binding JumpToFocusCommand}" Margin="14,0,0,0" FontWeight="SemiBold"
-                  Visibility="{Binding IsFocusModuleRunning, Converter={StaticResource BoolToVis}}" />
-          <Grid>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="8" />
-              <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <TextBox x:Name="QuickSearchBox" Grid.Column="0"
-                     Text="{Binding QuickSearchText, UpdateSourceTrigger=PropertyChanged}"
-                     Style="{StaticResource ModernTextBoxStyle}"
-                     KeyDown="QuickSearchBox_OnKeyDown"
-                     ToolTip="输入文件名、路标、提醒或插件命令后按回车（Ctrl+K）" />
-            <Button Grid.Column="2" Content="指路搜索" Style="{StaticResource PrimaryButtonStyle}"
-                    Command="{Binding QuickSearchSubmitCommand}" />
-          </Grid>
-        </DockPanel>
-      </Border>
+      <!-- 顶部全局搜索（无分割线） -->
+      <Grid Grid.Row="0" Margin="26,18,26,8">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBox x:Name="QuickSearchBox" Grid.Column="0"
+                 Text="{Binding QuickSearchText, UpdateSourceTrigger=PropertyChanged}"
+                 Tag="搜索文件、提醒、路标… (Ctrl+K)"
+                 Style="{StaticResource ModernTextBoxStyle}"
+                 KeyDown="QuickSearchBox_OnKeyDown"
+                 MaxWidth="560"
+                 HorizontalAlignment="Stretch" />
+        <Button Grid.Column="1" Content="搜索" Style="{StaticResource AccentLinkButtonStyle}"
+                Margin="10,0,0,0" VerticalAlignment="Center"
+                Command="{Binding QuickSearchSubmitCommand}" />
+        <Button Grid.Column="2" Content="{Binding FocusPillText}" Style="{StaticResource HoverLinkButtonStyle}"
+                Command="{Binding JumpToFocusCommand}" Margin="12,0,0,0" VerticalAlignment="Center"
+                Visibility="{Binding IsFocusModuleRunning, Converter={StaticResource BoolToVis}}" />
+      </Grid>
 
       <!-- 到期提醒横幅 -->
       <Border Grid.Row="1" Background="{DynamicResource WarningSoftBrush}"
-              BorderBrush="{DynamicResource WarningBrush}" BorderThickness="0,0,0,1" Padding="18,10"
+              CornerRadius="6" Margin="26,4,26,0" Padding="14,8"
               Visibility="{Binding HasAlertBanner, Converter={StaticResource BoolToVis}}">
-        <DockPanel>
-          <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
-            <Button Content="延后 10m" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,6,0" Command="{Binding AlertSnoozeCommand}" />
-            <Button Content="标记完成" Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,6,0" Command="{Binding AlertCompleteCommand}" />
-            <Button Content="关闭" Style="{StaticResource SecondaryButtonStyle}" Command="{Binding AlertDismissCommand}" />
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBlock Text="到期提醒" FontWeight="SemiBold" Foreground="{DynamicResource WarningBrush}" Margin="0,0,10,0" />
+            <TextBlock Text="{Binding ActiveAlertReminder.Title}" Foreground="{DynamicResource TextPrimaryBrush}" />
           </StackPanel>
-          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <TextBlock Text="⏰ 到期提醒：" FontWeight="Bold" Foreground="{DynamicResource WarningBrush}" Margin="0,0,6,0" />
-            <TextBlock Text="{Binding ActiveAlertReminder.Title}" FontWeight="SemiBold" Margin="0,0,10,0" />
-            <TextBlock Text="{Binding ActiveAlertReminder.Description}" Style="{StaticResource MutedTextStyle}" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button Content="延后 10m" Style="{StaticResource HoverLinkButtonStyle}" Margin="0,0,6,0" Command="{Binding AlertSnoozeCommand}" />
+            <Button Content="完成" Style="{StaticResource AccentLinkButtonStyle}" Margin="0,0,6,0" Command="{Binding AlertCompleteCommand}" />
+            <Button Content="关闭" Style="{StaticResource DangerLinkButtonStyle}" Command="{Binding AlertDismissCommand}" />
           </StackPanel>
-        </DockPanel>
+        </Grid>
       </Border>
 
-      <!-- 当前分区内容区域 -->
-      <ContentControl Grid.Row="2" Content="{Binding CurrentZoneViewModel}" Margin="18,16,18,12" />
+      <!-- 当前模块内容区域 -->
+      <ContentControl Grid.Row="2" Content="{Binding CurrentZoneViewModel}" Margin="26,12,26,20" />
     </Grid>
-
-    <!-- 底部状态与诊断摘要栏 -->
-    <Border Grid.Column="0" Grid.ColumnSpan="2" Grid.Row="1"
-            Background="{DynamicResource SidebarBgBrush}"
-            BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="0,1,0,0" Padding="14,0">
-      <TextBlock Text="{Binding StatusBarSummary}" VerticalAlignment="Center" FontSize="11.5"
-                 Foreground="{DynamicResource TextSecondaryBrush}" />
-    </Border>
   </Grid>
 </Window>

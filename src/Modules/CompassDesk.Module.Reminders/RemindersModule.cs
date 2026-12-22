@@ -16,7 +16,7 @@ public sealed class RemindersModule : IWorkspaceModule
         Version = AppMetadata.DisplayVersion,
         Category = ModuleCategory.Productivity,
         Description = "管理日常待办、重复提醒、延后(Snooze)与后台到期调度；可与专注模式免打扰和指路搜索自动联动。",
-        IconGlyph = "⏰",
+        IconGlyph = "\uE823",
         DefaultOrder = 1,
         IsCoreModule = false,
         Dependencies = Array.Empty<string>(),

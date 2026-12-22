@@ -15,7 +15,7 @@ public sealed class WayfinderModule : IWorkspaceModule
         Version = AppMetadata.DisplayVersion,
         Category = ModuleCategory.Navigation,
         Description = "统一索引本机常用目录、开始菜单应用、自定义路标与跨模块/插件指路源，提供路径面包屑定位。",
-        IconGlyph = "🧭",
+        IconGlyph = "\uE721",
         DefaultOrder = 3,
         IsCoreModule = false,
         Dependencies = Array.Empty<string>(),

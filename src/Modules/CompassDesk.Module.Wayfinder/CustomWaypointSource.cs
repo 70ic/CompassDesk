@@ -156,22 +156,12 @@ public sealed class CustomWaypointSource : IWayfinderSource
     {
         new CustomWaypoint
         {
-            Id = "wp.data",
-            Title = "CompassDesk 数据目录",
-            TargetPath = _dataDirectory,
-            Category = "软件内部",
-            GuideNote = "存放配置文件、提醒数据、专注记录与自定义路标 JSON。",
-            Keywords = new List<string> { "data", "配置", "数据", "json" },
-            PinnedToOverview = true
-        },
-        new CustomWaypoint
-        {
             Id = "wp.logs",
-            Title = "CompassDesk 日志排查目录",
+            Title = "日志目录",
             TargetPath = _logDirectory,
-            Category = "软件内部",
-            GuideNote = "存放 Serilog 生成的滚动文本日志(.log)与结构化 JSON 日志(.clef)。",
-            Keywords = new List<string> { "logs", "serilog", "日志", "排查" },
+            Category = "常用",
+            GuideNote = "Serilog 日志目录",
+            Keywords = new List<string> { "logs", "serilog", "日志" },
             PinnedToOverview = true
         }
     };

@@ -141,11 +141,11 @@ public sealed class WorkspaceHost : IAsyncDisposable
     private void RegisterCoreHostModules()
     {
         ModuleManager.RegisterModule(new ShellCoreModule(
-            "module.overview", "工作台总览", "聚合展示运行中模块的关键指标、近期提醒、专注状态与常用路标。", "🏠", 0,
+            "module.overview", "工作台总览", "关键指标、提醒、专注与常用路标。", "\uE80F", 0,
             new[] { "Dashboard" }));
 
         ModuleManager.RegisterModule(new ShellCoreModule(
-            "module.plugins", "插件扩展", "查看与管理从 plugins/ 动态加载的本体模块、用户模块与插件扩展卡片。", "🧩", 4,
+            "module.plugins", "插件扩展", "plugins/ 扩展清单与卡片。", "\uEA86", 4,
             new[] { "PluginBrowser", "TutorialLauncher" },
             customHealthCheck: () =>
             {
@@ -161,15 +161,15 @@ public sealed class WorkspaceHost : IAsyncDisposable
             }));
 
         ModuleManager.RegisterModule(new ShellCoreModule(
-            "module.modules", "模块中心", "查看模块依赖拓扑、生命周期状态、启动耗时、健康自检，并支持运行期热启停与排序。", "🧱", 5,
+            "module.modules", "模块中心", "模块依赖、状态、热启停与健康检查。", "\uE74C", 5,
             new[] { "ModuleInspector", "HealthMonitor" }));
 
         ModuleManager.RegisterModule(new ShellCoreModule(
-            "module.diagnostics", "日志排查", "基于 Serilog 的实时日志流、动态级别切换与诊断报告导出。", "🩺", 6,
+            "module.diagnostics", "日志排查", "Serilog 实时日志流与报告导出。", "\uE9D9", 6,
             new[] { "SerilogViewer", "DiagnosticsExport" }));
 
         ModuleManager.RegisterModule(new ShellCoreModule(
-            "module.settings", "自定义与设置", "外观主题、强调色、提醒轮询周期与插件总控。", "⚙️", 7,
+            "module.settings", "自定义与设置", "主题、强调色与插件设置。", "\uE713", 7,
             new[] { "ThemeSettings", "PluginSettings" }));
     }
 

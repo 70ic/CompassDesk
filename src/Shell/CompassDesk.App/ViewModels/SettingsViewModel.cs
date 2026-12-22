@@ -31,7 +31,7 @@ public sealed class SettingsViewModel : ObservableObject
     public ObservableCollection<EditableZoneItem> Zones { get; } = new();
     public ObservableCollection<PluginRuntimeInfo> Plugins { get; } = new();
     public IReadOnlyList<AppThemeMode> ThemeModes { get; } = Enum.GetValues<AppThemeMode>();
-    public IReadOnlyList<string> AccentPresets { get; } = new[] { "#3B82F6", "#10B981", "#8B5CF6", "#F59E0B", "#EC4899", "#06B6D4" };
+    public IReadOnlyList<string> AccentPresets { get; } = new[] { "#6C9EF8", "#5CC98D", "#A78BFA", "#E5B567", "#E06C75", "#56B6C2" };
 
     public string StatusMessage { get => _statusMessage; set => SetProperty(ref _statusMessage, value); }
     public string PluginDirectory => _host.PluginDirectory;

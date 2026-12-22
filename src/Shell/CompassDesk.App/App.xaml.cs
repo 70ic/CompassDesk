@@ -26,7 +26,7 @@ public partial class App : Application
             {
                 MessageBox.Show(
                     $"程序发生未捕获异常，详情已写入 Serilog 日志：\n\n{args.Exception.Message}",
-                    "CompassDesk α0.2 错误",
+                    "CompassDesk α0.3 错误",
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
             }
@@ -69,7 +69,7 @@ public partial class App : Application
                 return;
             }
 
-            MessageBox.Show($"启动失败：\n{ex.Message}", "CompassDesk α0.2", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show($"启动失败：\n{ex.Message}", "CompassDesk α0.3", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
         }
     }
@@ -101,7 +101,7 @@ public partial class App : Application
         }
 
         host.HostLogger.Information(
-            "自检通过 (--smoke-test): CompassDesk α0.2 三阶段加载验证成功（本体 5 核心模块 + Stage 2 本体模块 {BuiltIn} + Stage 3 用户扩展 {User}，健康检查全绿，根目录无模块 DLL 泄露）。",
+            "自检通过 (--smoke-test): CompassDesk α0.3 三阶段加载验证成功（本体 5 核心模块 + Stage 2 本体模块 {BuiltIn} + Stage 3 用户扩展 {User}，健康检查全绿，根目录无模块 DLL 泄露）。",
             builtInLoaded, userLoaded);
         await host.DisposeAsync();
         Shutdown(0);
