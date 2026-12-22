@@ -105,7 +105,7 @@ public sealed class PluginAndZoneTests
         Assert.NotNull(loadedPlugin);
         Assert.Equal(PluginTier.UserPlugin, loadedPlugin.Tier);
         Assert.Equal(PluginLoadState.Loaded, loadedPlugin.State);
-        Assert.Equal("0.8.0", loadedPlugin.Manifest.Version);
+        Assert.Equal("0.9.0", loadedPlugin.Manifest.Version);
         Assert.Equal(1, loadedPlugin.ContributedSourceCount);
         Assert.Equal(1, loadedPlugin.ContributedZoneCount);
 

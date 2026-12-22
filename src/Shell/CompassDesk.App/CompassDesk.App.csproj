@@ -7,7 +7,7 @@
     <AssemblyName>CompassDesk.App</AssemblyName>
     <ApplicationIcon>Assets\CompassDesk.ico</ApplicationIcon>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <Description>CompassDesk α0.8 模块化桌面工作台本体（本体模块与用户模块均从 plugins/ 动态加载）</Description>
+    <Description>CompassDesk α0.9 模块化桌面工作台本体（本体模块与用户模块均从 plugins/ 动态加载）</Description>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <DebugType>none</DebugType>

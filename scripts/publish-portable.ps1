@@ -137,7 +137,7 @@ try {
         throw
     }
     $totalMB = [math]::Round((($files | Measure-Object Length -Sum).Sum / 1MB), 2)
-    Write-Host "[CompassDesk α0.8] 发布成功: $OutputDir ($($files.Count) 个程序文件, $totalMB MiB)" -ForegroundColor Green
+    Write-Host "[CompassDesk α0.9] 发布成功: $OutputDir ($($files.Count) 个程序文件, $totalMB MiB)" -ForegroundColor Green
 }
 finally {
     if ($keepBackup) {

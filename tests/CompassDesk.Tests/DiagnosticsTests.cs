@@ -51,7 +51,7 @@ public sealed class DiagnosticsTests
         await diag.ExportDiagnosticsReportAsync(reportPath, "unit-test-summary");
         Assert.True(File.Exists(reportPath));
         var reportText = await File.ReadAllTextAsync(reportPath);
-        Assert.Contains("α0.8", reportText);
+        Assert.Contains("α0.9", reportText);
         Assert.Contains("unit-test-summary", reportText);
 
         diag.FlushAndClose();
