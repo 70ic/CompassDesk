@@ -35,6 +35,12 @@ public sealed class OverviewViewModel : ObservableObject
     private int _indexedCount;
     private int _loadedPluginCount;
     private string _runtimeStatusSummary = string.Empty;
+    private string _versionStatusLabel = $"{AppMetadata.ProductName} {AppMetadata.DisplayVersion}";
+    private string _modulesStatusLabel = "模块 0/0";
+    private string _remindersStatusLabel = "待办 0";
+    private string _wayfinderStatusLabel = "索引 0";
+    private string _pluginsStatusLabel = "插件 0";
+    private string _logStatusLabel = "日志 Information";
 
     public ObservableCollection<ReminderItem> UpcomingReminders { get; } = new();
     public ObservableCollection<CustomWaypoint> PinnedWaypoints { get; } = new();
@@ -47,6 +53,12 @@ public sealed class OverviewViewModel : ObservableObject
     public int IndexedCount { get => _indexedCount; set => SetProperty(ref _indexedCount, value); }
     public int LoadedPluginCount { get => _loadedPluginCount; set => SetProperty(ref _loadedPluginCount, value); }
     public string RuntimeStatusSummary { get => _runtimeStatusSummary; set => SetProperty(ref _runtimeStatusSummary, value); }
+    public string VersionStatusLabel { get => _versionStatusLabel; set => SetProperty(ref _versionStatusLabel, value); }
+    public string ModulesStatusLabel { get => _modulesStatusLabel; set => SetProperty(ref _modulesStatusLabel, value); }
+    public string RemindersStatusLabel { get => _remindersStatusLabel; set => SetProperty(ref _remindersStatusLabel, value); }
+    public string WayfinderStatusLabel { get => _wayfinderStatusLabel; set => SetProperty(ref _wayfinderStatusLabel, value); }
+    public string PluginsStatusLabel { get => _pluginsStatusLabel; set => SetProperty(ref _pluginsStatusLabel, value); }
+    public string LogStatusLabel { get => _logStatusLabel; set => SetProperty(ref _logStatusLabel, value); }
 
     public RelayCommand QuickStartFocusCommand { get; }
     public RelayCommand NavigateZoneCommand { get; }
@@ -186,6 +198,12 @@ public sealed class OverviewViewModel : ObservableObject
         var modules = _host.ModuleManager.GetAllModules();
         var running = modules.Count(m => m.State == ModuleLifecycleState.Running);
         var logLevel = _host.Diagnostics.GetMinimumLevel();
-        RuntimeStatusSummary = $"{AppMetadata.ProductName} {AppMetadata.DisplayVersion}  ·  模块 {running}/{modules.Count}  ·  待办 {PendingReminderCount}  ·  索引 {IndexedCount}  ·  插件 {LoadedPluginCount}  ·  日志 {logLevel}";
+        VersionStatusLabel = $"{AppMetadata.ProductName} {AppMetadata.DisplayVersion}";
+        ModulesStatusLabel = $"模块 {running}/{modules.Count}";
+        RemindersStatusLabel = $"待办 {PendingReminderCount}";
+        WayfinderStatusLabel = $"索引 {IndexedCount}";
+        PluginsStatusLabel = $"插件 {LoadedPluginCount}";
+        LogStatusLabel = $"日志 {logLevel}";
+        RuntimeStatusSummary = $"{VersionStatusLabel}  ·  {ModulesStatusLabel}  ·  {RemindersStatusLabel}  ·  {WayfinderStatusLabel}  ·  {PluginsStatusLabel}  ·  {LogStatusLabel}";
     }
 }

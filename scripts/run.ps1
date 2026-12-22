@@ -27,7 +27,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $appProj = Join-Path $root "src\Shell\CompassDesk.App\CompassDesk.App.csproj"
 
 if (-not $NoBuild) {
-    Write-Host "[CompassDesk α0.3] 正在构建应用 ($Configuration) ..." -ForegroundColor Cyan
+    Write-Host "[CompassDesk α0.4] 正在构建应用 ($Configuration) ..." -ForegroundColor Cyan
     & $dotnet build $appProj -c $Configuration
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
@@ -40,7 +40,7 @@ if (-not (Test-Path $dll)) {
 }
 
 if ($SmokeTest) {
-    Write-Host "[CompassDesk α0.3] 正在执行启动自检 (--smoke-test) ..." -ForegroundColor Cyan
+    Write-Host "[CompassDesk α0.4] 正在执行启动自检 (--smoke-test) ..." -ForegroundColor Cyan
     Push-Location $binDir
     try {
         & $dotnet $dll --smoke-test
@@ -50,5 +50,5 @@ if ($SmokeTest) {
     }
 }
 
-Write-Host "[CompassDesk α0.3] 正在启动 $exe ..." -ForegroundColor Green
+Write-Host "[CompassDesk α0.4] 正在启动 $exe ..." -ForegroundColor Green
 Start-Process -FilePath $exe -WorkingDirectory $binDir

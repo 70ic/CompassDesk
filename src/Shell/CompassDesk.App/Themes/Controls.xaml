@@ -46,6 +46,19 @@
     </Style.Triggers>
   </Style>
 
+  <!-- 悬浮高亮卡片（用于总览指标卡，避免本地 Background 覆盖 Trigger） -->
+  <Style x:Key="HoverCardBorderStyle" TargetType="Border">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="14,12" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True">
+        <Setter Property="Background" Value="{DynamicResource CardHoverBrush}" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
   <!-- 极简文字悬浮高亮按钮 -->
   <Style x:Key="HoverLinkButtonStyle" TargetType="Button">
     <Setter Property="Background" Value="Transparent" />
@@ -74,6 +87,18 @@
         </ControlTemplate>
       </Setter.Value>
     </Setter>
+  </Style>
+
+  <Style x:Key="SubtleStatusLinkButtonStyle" TargetType="Button" BasedOn="{StaticResource HoverLinkButtonStyle}">
+    <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Padding" Value="5,2" />
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True">
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        <Setter Property="Background" Value="{DynamicResource CardHoverBrush}" />
+      </Trigger>
+    </Style.Triggers>
   </Style>
 
   <Style x:Key="AccentLinkButtonStyle" TargetType="Button" BasedOn="{StaticResource HoverLinkButtonStyle}">

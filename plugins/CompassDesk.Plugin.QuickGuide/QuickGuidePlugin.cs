@@ -11,7 +11,7 @@ public sealed class QuickGuidePlugin : IPlugin
 {
     public string Id => "compassdesk.plugin.quickguide";
     public string Name => "系统快捷指路示例插件";
-    public string Version => "0.3.0";
+    public string Version => "0.4.0";
     public string Author => "CompassDesk Team";
     public string Description => "示范外部插件如何通过模块化内核动态发现服务（Wayfinder/Reminders）、支持模块停用安全降级并接入 Serilog 日志排查。";
 

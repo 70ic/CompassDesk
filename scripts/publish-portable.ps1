@@ -27,7 +27,7 @@ if ([string]::IsNullOrWhiteSpace($OutputDir)) {
     $OutputDir = Join-Path (Split-Path -Parent $root) "compassdesk compiled"
 }
 
-Write-Host "[CompassDesk α0.3] 发布便携自包含版本 -> $OutputDir" -ForegroundColor Cyan
+Write-Host "[CompassDesk α0.4] 发布便携自包含版本 -> $OutputDir" -ForegroundColor Cyan
 
 # 确保先以无 RID 模式编译所有 plugins/ 模块与示例插件，避免便携目录出现冗余运行时
 $pluginProjects = @(
@@ -93,4 +93,4 @@ foreach ($rel in $required) {
     }
 }
 
-Write-Host "[CompassDesk α0.3] 便携版发布成功: $OutputDir" -ForegroundColor Green
+Write-Host "[CompassDesk α0.4] 便携版发布成功: $OutputDir" -ForegroundColor Green

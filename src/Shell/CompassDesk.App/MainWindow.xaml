@@ -4,6 +4,7 @@
         xmlns:vm="clr-namespace:CompassDesk.App.ViewModels"
         xmlns:views="clr-namespace:CompassDesk.App.Views"
         Title="{Binding ProductTitle}"
+        Icon="Assets/CompassDesk.ico"
         Background="{DynamicResource AppBgBrush}"
         Foreground="{DynamicResource TextPrimaryBrush}"
         FontFamily="Microsoft YaHei UI, Segoe UI, sans-serif"
@@ -50,6 +51,8 @@
     <Border Grid.Column="0" Background="{DynamicResource SidebarBgBrush}" BorderThickness="0" Padding="14,18">
       <DockPanel>
         <StackPanel DockPanel.Dock="Top" Margin="10,0,0,22" Orientation="Horizontal">
+          <Image Source="Assets/CompassDesk.ico" Width="18" Height="18" Margin="0,0,8,0"
+                 RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center" />
           <TextBlock Text="CompassDesk" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
           <TextBlock Text="{Binding VersionShort}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="6,2,0,0" VerticalAlignment="Center" />
         </StackPanel>

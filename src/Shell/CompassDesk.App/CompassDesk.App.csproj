@@ -5,8 +5,12 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>CompassDesk.App</RootNamespace>
     <AssemblyName>CompassDesk.App</AssemblyName>
-    <Description>CompassDesk α0.2 模块化桌面工作台本体（本体模块与用户模块均从 plugins/ 动态加载）</Description>
+    <ApplicationIcon>Assets\CompassDesk.ico</ApplicationIcon>
+    <Description>CompassDesk α0.4 模块化桌面工作台本体（本体模块与用户模块均从 plugins/ 动态加载）</Description>
   </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets\CompassDesk.ico" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\Core\CompassDesk.Contracts\CompassDesk.Contracts.csproj" />
     <ProjectReference Include="..\..\Core\CompassDesk.Diagnostics\CompassDesk.Diagnostics.csproj" />
