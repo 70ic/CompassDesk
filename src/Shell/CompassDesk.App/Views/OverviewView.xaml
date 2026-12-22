@@ -2,9 +2,15 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="clr-namespace:CompassDesk.App.Localization">
-  <ScrollViewer VerticalScrollBarVisibility="Auto">
-    <StackPanel Margin="0,0,4,16">
-      <TextBlock Text="{Binding [overview.title], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,18" />
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
+      <StackPanel Margin="0,0,4,12">
+        <TextBlock Text="{Binding [overview.title], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,18" />
 
       <!-- 顶部精简指标条（悬浮高亮可点击） -->
       <UniformGrid Columns="4" Margin="0,0,0,22">
@@ -199,26 +205,28 @@
         </StackPanel>
       </Grid>
 
-      <!-- 总览底部状态导航条（纯文字悬浮高亮，点击跳转） -->
-      <WrapPanel Margin="2,6,0,0" VerticalAlignment="Center">
-        <Button Content="{Binding VersionStatusLabel}" Style="{StaticResource SubtleStatusLinkButtonStyle}"
-                Command="{Binding NavigateZoneCommand}" CommandParameter="module.settings" />
-        <TextBlock Text="·" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="5,0" FontSize="12" />
-        <Button Content="{Binding ModulesStatusLabel}" Style="{StaticResource SubtleStatusLinkButtonStyle}"
-                Command="{Binding NavigateZoneCommand}" CommandParameter="module.modules" />
-        <TextBlock Text="·" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="5,0" FontSize="12" />
-        <Button Content="{Binding RemindersStatusLabel}" Style="{StaticResource SubtleStatusLinkButtonStyle}"
-                Command="{Binding NavigateZoneCommand}" CommandParameter="module.reminders" />
-        <TextBlock Text="·" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="5,0" FontSize="12" />
-        <Button Content="{Binding WayfinderStatusLabel}" Style="{StaticResource SubtleStatusLinkButtonStyle}"
-                Command="{Binding NavigateZoneCommand}" CommandParameter="module.wayfinder" />
-        <TextBlock Text="·" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="5,0" FontSize="12" />
-        <Button Content="{Binding PluginsStatusLabel}" Style="{StaticResource SubtleStatusLinkButtonStyle}"
-                Command="{Binding NavigateZoneCommand}" CommandParameter="module.plugins" />
-        <TextBlock Text="·" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="5,0" FontSize="12" />
-        <Button Content="{Binding LogStatusLabel}" Style="{StaticResource SubtleStatusLinkButtonStyle}"
-                Command="{Binding NavigateZoneCommand}" CommandParameter="module.diagnostics" />
-      </WrapPanel>
-    </StackPanel>
-  </ScrollViewer>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- 总览底部状态导航（无独立背景栏，纯文字悬浮高亮，点击跳转） -->
+    <WrapPanel Grid.Row="1" Margin="2,10,0,0" VerticalAlignment="Center">
+      <Button Content="{Binding VersionStatusLabel}" Style="{StaticResource SubtleStatusLinkButtonStyle}"
+              Command="{Binding NavigateZoneCommand}" CommandParameter="module.settings" />
+      <TextBlock Text="·" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="5,0" FontSize="12" />
+      <Button Content="{Binding ModulesStatusLabel}" Style="{StaticResource SubtleStatusLinkButtonStyle}"
+              Command="{Binding NavigateZoneCommand}" CommandParameter="module.modules" />
+      <TextBlock Text="·" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="5,0" FontSize="12" />
+      <Button Content="{Binding RemindersStatusLabel}" Style="{StaticResource SubtleStatusLinkButtonStyle}"
+              Command="{Binding NavigateZoneCommand}" CommandParameter="module.reminders" />
+      <TextBlock Text="·" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="5,0" FontSize="12" />
+      <Button Content="{Binding WayfinderStatusLabel}" Style="{StaticResource SubtleStatusLinkButtonStyle}"
+              Command="{Binding NavigateZoneCommand}" CommandParameter="module.wayfinder" />
+      <TextBlock Text="·" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="5,0" FontSize="12" />
+      <Button Content="{Binding PluginsStatusLabel}" Style="{StaticResource SubtleStatusLinkButtonStyle}"
+              Command="{Binding NavigateZoneCommand}" CommandParameter="module.plugins" />
+      <TextBlock Text="·" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="5,0" FontSize="12" />
+      <Button Content="{Binding LogStatusLabel}" Style="{StaticResource SubtleStatusLinkButtonStyle}"
+              Command="{Binding NavigateZoneCommand}" CommandParameter="module.diagnostics" />
+    </WrapPanel>
+  </Grid>
 </UserControl>

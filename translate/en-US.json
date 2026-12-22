@@ -193,6 +193,15 @@
   "main.focusPill.shortBreak": "Break {0}",
   "main.focusPill.longBreak": "Long Break {0}",
 
+  "sysmon.cpu": "CPU {0}%",
+  "sysmon.mem": "RAM {0}%",
+  "sysmon.memCleaning": "Freeing…",
+  "sysmon.memFreed": "RAM {0}% (-{1} MB)",
+  "sysmon.memTrimmed": "RAM {0}% · Trimmed",
+  "sysmon.memTooltip": "Click to free memory",
+  "sysmon.gpu": "GPU {0}%",
+  "sysmon.gpuUnavailable": "GPU --",
+
   "overview.title": "Overview",
   "overview.kpi.pendingReminders": "Pending",
   "overview.kpi.todayFocusMinutes": "Focus Today (min)",

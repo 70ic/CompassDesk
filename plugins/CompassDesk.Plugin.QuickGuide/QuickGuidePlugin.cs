@@ -6,14 +6,14 @@ using Serilog;
 namespace CompassDesk.Plugin.QuickGuide;
 
 /// <summary>
-/// Official sample plugin (v0.5.0): demonstrates dynamic service discovery, safe degradation,
+/// Official sample plugin (v0.6.0): demonstrates dynamic service discovery, safe degradation,
 /// Serilog integration, and live localization via ILocalizationService + LanguageChangedEvent.
 /// </summary>
 public sealed class QuickGuidePlugin : IPlugin
 {
     public string Id => "compassdesk.plugin.quickguide";
     public string Name => _localization?.Get("plugin.compassdesk.plugin.quickguide.name") ?? "系统快捷指路示例插件";
-    public string Version => "0.5.0";
+    public string Version => "0.6.0";
     public string Author => "CompassDesk Team";
     public string Description => _localization?.Get("plugin.compassdesk.plugin.quickguide.desc")
         ?? "示范外部插件如何通过模块化内核动态发现服务（Wayfinder/Reminders）、支持模块停用安全降级并接入 Serilog 日志排查。";

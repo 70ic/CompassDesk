@@ -193,6 +193,15 @@
   "main.focusPill.shortBreak": "休息 {0}",
   "main.focusPill.longBreak": "长休 {0}",
 
+  "sysmon.cpu": "CPU {0}%",
+  "sysmon.mem": "内存 {0}%",
+  "sysmon.memCleaning": "清理中…",
+  "sysmon.memFreed": "内存 {0}% (-{1} MB)",
+  "sysmon.memTrimmed": "内存 {0}% · 已整理",
+  "sysmon.memTooltip": "点击清理内存",
+  "sysmon.gpu": "GPU {0}%",
+  "sysmon.gpuUnavailable": "GPU --",
+
   "overview.title": "总览",
   "overview.kpi.pendingReminders": "待办提醒",
   "overview.kpi.todayFocusMinutes": "今日专注 (分)",

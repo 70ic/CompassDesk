@@ -6,7 +6,12 @@
     <RootNamespace>CompassDesk.App</RootNamespace>
     <AssemblyName>CompassDesk.App</AssemblyName>
     <ApplicationIcon>Assets\CompassDesk.ico</ApplicationIcon>
-    <Description>CompassDesk α0.5 模块化桌面工作台本体（本体模块与用户模块均从 plugins/ 动态加载）</Description>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <Description>CompassDesk α0.6 模块化桌面工作台本体（本体模块与用户模块均从 plugins/ 动态加载）</Description>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Assets\CompassDesk.ico" />
@@ -38,6 +43,62 @@
     </ProjectReference>
   </ItemGroup>
 
+  <!-- 精简发布：保留插件共享契约与 Serilog 于根目录，裁剪 WinForms/VB/Ribbon/XPS/旧主题/调试器/多余语言与 PDB -->
+  <Target Name="PruneUnusedPublishFiles"
+          AfterTargets="ComputeResolvedFilesToPublishList"
+          BeforeTargets="PrepareForBundle;GenerateSingleFileBundle;CopyFilesToPublishDirectory"
+          Condition="'$(SlimPublish)' == 'true'">
+    <ItemGroup>
+      <!-- 确保外部插件可直接引用并与宿主共享同一 ALC -->
+      <_SharedPluginFiles Include="@(ResolvedFileToPublish)"
+                          Condition="$([System.IO.Path]::GetFileName('%(Identity)')) == 'CompassDesk.Contracts.dll'
+                                  or $([System.IO.Path]::GetFileName('%(Identity)')) == 'Serilog.dll'
+                                  or $([System.String]::Copy($([System.IO.Path]::GetFileName('%(Identity)'))).StartsWith('Serilog.'))" />
+
+      <ResolvedFileToPublish Remove="@(_SharedPluginFiles)" />
+      <_SharedPluginFiles>
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </_SharedPluginFiles>
+      <ResolvedFileToPublish Include="@(_SharedPluginFiles)" />
+
+      <_PruneCandidates Include="@(ResolvedFileToPublish)"
+                        Condition="$([System.IO.Path]::GetExtension('%(Identity)')) == '.pdb'
+                                or $([System.IO.Path]::GetFileName('%(Identity)')) == 'createdump.exe'
+                                or $([System.IO.Path]::GetFileName('%(Identity)')) == 'Microsoft.DiaSymReader.Native.amd64.dll'
+                                or $([System.IO.Path]::GetFileName('%(Identity)')) == 'mscordaccore.dll'
+                                or $([System.String]::Copy($([System.IO.Path]::GetFileName('%(Identity)'))).StartsWith('mscordaccore_'))
+                                or $([System.IO.Path]::GetFileName('%(Identity)')) == 'mscordbi.dll'
+                                or $([System.IO.Path]::GetFileName('%(Identity)')) == 'clretwrc.dll'
+                                or $([System.IO.Path]::GetFileName('%(Identity)')) == 'msquic.dll'
+                                or $([System.IO.Path]::GetFileName('%(Identity)')) == 'System.Windows.Forms.dll'
+                                or $([System.IO.Path]::GetFileName('%(Identity)')) == 'System.Windows.Forms.Design.dll'
+                                or $([System.IO.Path]::GetFileName('%(Identity)')) == 'System.Windows.Forms.Design.Editors.dll'
+                                or $([System.IO.Path]::GetFileName('%(Identity)')) == 'System.Windows.Forms.Primitives.dll'
+                                or $([System.IO.Path]::GetFileName('%(Identity)')) == 'System.Design.dll'
+                                or $([System.IO.Path]::GetFileName('%(Identity)')) == 'System.Drawing.Design.dll'
+                                or $([System.String]::Copy($([System.IO.Path]::GetFileName('%(Identity)'))).StartsWith('Microsoft.VisualBasic'))
+                                or $([System.IO.Path]::GetFileName('%(Identity)')) == 'PresentationFramework.Luna.dll'
+                                or $([System.IO.Path]::GetFileName('%(Identity)')) == 'PresentationFramework.Royale.dll'
+                                or $([System.IO.Path]::GetFileName('%(Identity)')) == 'PresentationFramework.Classic.dll'
+                                or $([System.IO.Path]::GetFileName('%(Identity)')) == 'PresentationFramework.Aero.dll'
+                                or $([System.IO.Path]::GetFileName('%(Identity)')) == 'System.Net.Quic.dll'
+                                or $([System.IO.Path]::GetFileName('%(Identity)')) == 'System.DirectoryServices.dll'
+                                or $([System.IO.Path]::GetFileName('%(Identity)')) == 'System.Data.Common.dll'
+                                or $([System.IO.Path]::GetFileName('%(Identity)')) == 'System.Data.DataSetExtensions.dll'
+                                or $([System.IO.Path]::GetFileName('%(Identity)')) == 'System.Transactions.Local.dll'
+                                or $([System.IO.Path]::GetFileName('%(Identity)')) == 'System.Diagnostics.EventLog.Messages.dll'
+                                or $([System.IO.Path]::GetFileName('%(Identity)')) == 'System.Diagnostics.PerformanceCounter.dll'
+                                or $([System.IO.Path]::GetFileName('%(Identity)')) == 'System.Net.Mail.dll'
+                                or $([System.IO.Path]::GetFileName('%(Identity)')) == 'System.Net.HttpListener.dll'
+                                or $([System.IO.Path]::GetFileName('%(Identity)')) == 'System.Formats.Tar.dll'
+                                or $([System.IO.Path]::GetFileName('%(Identity)')) == 'System.Threading.Tasks.Dataflow.dll'
+                                or $([System.IO.Path]::GetFileName('%(Identity)')) == 'System.ServiceProcess.dll'" />
+
+      <ResolvedFileToPublish Remove="@(_PruneCandidates)" />
+    </ItemGroup>
+    <Message Importance="high" Text="[SlimPublish] Total=@(ResolvedFileToPublish->Count()) | SharedOutsideExe=@(_SharedPluginFiles->Count()) | Pruned=@(_PruneCandidates->Count())" />
+  </Target>
+
   <Target Name="_CopyPluginsAndDocsTo">
     <PropertyGroup>
       <_WayfinderOut>$(MSBuildProjectDirectory)\..\..\Modules\CompassDesk.Module.Wayfinder\bin\$(Configuration)\net8.0</_WayfinderOut>
@@ -52,22 +113,22 @@
 
     <ItemGroup>
       <_WayfinderFiles Include="$(_WayfinderOut)\CompassDesk.Module.Wayfinder.dll" Condition="Exists('$(_WayfinderOut)\CompassDesk.Module.Wayfinder.dll')" />
-      <_WayfinderFiles Include="$(_WayfinderOut)\CompassDesk.Module.Wayfinder.pdb" Condition="Exists('$(_WayfinderOut)\CompassDesk.Module.Wayfinder.pdb')" />
+      <_WayfinderFiles Include="$(_WayfinderOut)\CompassDesk.Module.Wayfinder.pdb" Condition="'$(Configuration)' != 'Release' and Exists('$(_WayfinderOut)\CompassDesk.Module.Wayfinder.pdb')" />
       <_WayfinderFiles Include="$(_WayfinderOut)\CompassDesk.Module.Wayfinder.deps.json" Condition="Exists('$(_WayfinderOut)\CompassDesk.Module.Wayfinder.deps.json')" />
       <_WayfinderFiles Include="$(_WayfinderOut)\plugin.json" Condition="Exists('$(_WayfinderOut)\plugin.json')" />
 
       <_RemindersFiles Include="$(_RemindersOut)\CompassDesk.Module.Reminders.dll" Condition="Exists('$(_RemindersOut)\CompassDesk.Module.Reminders.dll')" />
-      <_RemindersFiles Include="$(_RemindersOut)\CompassDesk.Module.Reminders.pdb" Condition="Exists('$(_RemindersOut)\CompassDesk.Module.Reminders.pdb')" />
+      <_RemindersFiles Include="$(_RemindersOut)\CompassDesk.Module.Reminders.pdb" Condition="'$(Configuration)' != 'Release' and Exists('$(_RemindersOut)\CompassDesk.Module.Reminders.pdb')" />
       <_RemindersFiles Include="$(_RemindersOut)\CompassDesk.Module.Reminders.deps.json" Condition="Exists('$(_RemindersOut)\CompassDesk.Module.Reminders.deps.json')" />
       <_RemindersFiles Include="$(_RemindersOut)\plugin.json" Condition="Exists('$(_RemindersOut)\plugin.json')" />
 
       <_FocusFiles Include="$(_FocusOut)\CompassDesk.Module.Focus.dll" Condition="Exists('$(_FocusOut)\CompassDesk.Module.Focus.dll')" />
-      <_FocusFiles Include="$(_FocusOut)\CompassDesk.Module.Focus.pdb" Condition="Exists('$(_FocusOut)\CompassDesk.Module.Focus.pdb')" />
+      <_FocusFiles Include="$(_FocusOut)\CompassDesk.Module.Focus.pdb" Condition="'$(Configuration)' != 'Release' and Exists('$(_FocusOut)\CompassDesk.Module.Focus.pdb')" />
       <_FocusFiles Include="$(_FocusOut)\CompassDesk.Module.Focus.deps.json" Condition="Exists('$(_FocusOut)\CompassDesk.Module.Focus.deps.json')" />
       <_FocusFiles Include="$(_FocusOut)\plugin.json" Condition="Exists('$(_FocusOut)\plugin.json')" />
 
       <_QuickGuideFiles Include="$(_QuickGuideOut)\CompassDesk.Plugin.QuickGuide.dll" Condition="Exists('$(_QuickGuideOut)\CompassDesk.Plugin.QuickGuide.dll')" />
-      <_QuickGuideFiles Include="$(_QuickGuideOut)\CompassDesk.Plugin.QuickGuide.pdb" Condition="Exists('$(_QuickGuideOut)\CompassDesk.Plugin.QuickGuide.pdb')" />
+      <_QuickGuideFiles Include="$(_QuickGuideOut)\CompassDesk.Plugin.QuickGuide.pdb" Condition="'$(Configuration)' != 'Release' and Exists('$(_QuickGuideOut)\CompassDesk.Plugin.QuickGuide.pdb')" />
       <_QuickGuideFiles Include="$(_QuickGuideOut)\CompassDesk.Plugin.QuickGuide.deps.json" Condition="Exists('$(_QuickGuideOut)\CompassDesk.Plugin.QuickGuide.deps.json')" />
       <_QuickGuideFiles Include="$(_QuickGuideOut)\plugin.json" Condition="Exists('$(_QuickGuideOut)\plugin.json')" />
 

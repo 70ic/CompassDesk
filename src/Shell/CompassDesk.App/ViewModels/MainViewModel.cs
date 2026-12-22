@@ -3,6 +3,7 @@ using System.Windows.Threading;
 using CompassDesk.App.Bootstrap;
 using CompassDesk.App.Localization;
 using CompassDesk.App.Mvvm;
+using CompassDesk.App.Services;
 using CompassDesk.App.Shell;
 using CompassDesk.Contracts;
 using CompassDesk.Contracts.Events;
@@ -16,11 +17,17 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private readonly Dispatcher _dispatcher;
     private readonly ModuleViewRegistry _viewRegistry = new();
     private readonly List<IDisposable> _subscriptions = new();
+    private readonly SystemMonitorService _systemMonitor;
 
     private NavZoneItem? _selectedNavZone;
     private object? _currentZoneViewModel;
     private string _quickSearchText = string.Empty;
     private string _focusPillText = Loc.T("main.focusPill.idle");
+    private string _cpuMonitorText = "CPU 0%";
+    private string _memoryMonitorText = Loc.F("sysmon.mem", 0);
+    private string _gpuMonitorText = Loc.T("sysmon.gpuUnavailable");
+    private bool _isCleaningMemory;
+    private DateTimeOffset _memoryFeedbackUntil = DateTimeOffset.MinValue;
     private bool _isFocusModuleRunning;
     private bool _isWayfinderModuleRunning;
 
@@ -47,6 +54,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public object? CurrentZoneViewModel { get => _currentZoneViewModel; set => SetProperty(ref _currentZoneViewModel, value); }
     public string QuickSearchText { get => _quickSearchText; set => SetProperty(ref _quickSearchText, value); }
     public string FocusPillText { get => _focusPillText; set => SetProperty(ref _focusPillText, value); }
+    public string CpuMonitorText { get => _cpuMonitorText; set => SetProperty(ref _cpuMonitorText, value); }
+    public string MemoryMonitorText { get => _memoryMonitorText; set => SetProperty(ref _memoryMonitorText, value); }
+    public string GpuMonitorText { get => _gpuMonitorText; set => SetProperty(ref _gpuMonitorText, value); }
     public bool IsFocusModuleRunning { get => _isFocusModuleRunning; set => SetProperty(ref _isFocusModuleRunning, value); }
     public bool IsWayfinderModuleRunning { get => _isWayfinderModuleRunning; set => SetProperty(ref _isWayfinderModuleRunning, value); }
 
@@ -57,6 +67,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public RelayCommand SelectZoneCommand { get; }
     public RelayCommand QuickSearchSubmitCommand { get; }
     public RelayCommand JumpToFocusCommand { get; }
+    public AsyncRelayCommand CleanMemoryCommand { get; }
     public AsyncRelayCommand AlertSnoozeCommand { get; }
     public AsyncRelayCommand AlertCompleteCommand { get; }
     public RelayCommand AlertDismissCommand { get; }
@@ -135,6 +146,43 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             HasAlertBanner = false;
             ActiveAlertReminder = null;
+        });
+
+        _systemMonitor = new SystemMonitorService(_host.Diagnostics.CreateZoneLogger("SystemMonitor"));
+        _systemMonitor.MetricsUpdated += OnSystemMetricsUpdated;
+        ApplySystemMetrics(_systemMonitor.Latest);
+
+        CleanMemoryCommand = new AsyncRelayCommand(async () =>
+        {
+            if (_isCleaningMemory)
+            {
+                return;
+            }
+
+            _isCleaningMemory = true;
+            MemoryMonitorText = Loc.T("sysmon.memCleaning");
+            try
+            {
+                var result = await _systemMonitor.TrimMemorySafelyAsync();
+                _memoryFeedbackUntil = DateTimeOffset.UtcNow.AddSeconds(3);
+                MemoryMonitorText = result.FreedMb >= 1.0
+                    ? Loc.F("sysmon.memFreed", result.Snapshot.MemoryPercent, (int)Math.Round(result.FreedMb))
+                    : Loc.F("sysmon.memTrimmed", result.Snapshot.MemoryPercent);
+                CpuMonitorText = Loc.F("sysmon.cpu", (int)Math.Round(result.Snapshot.CpuPercent));
+                GpuMonitorText = result.Snapshot.GpuPercent.HasValue
+                    ? Loc.F("sysmon.gpu", (int)Math.Round(result.Snapshot.GpuPercent.Value))
+                    : Loc.T("sysmon.gpuUnavailable");
+            }
+            catch (Exception ex)
+            {
+                _host.HostLogger.Warning(ex, "安全清理内存失败。");
+                _memoryFeedbackUntil = DateTimeOffset.MinValue;
+                ApplySystemMetrics(_systemMonitor.Latest);
+            }
+            finally
+            {
+                _isCleaningMemory = false;
+            }
         });
 
         WireEvents();
@@ -275,6 +323,28 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             FocusPillText = Loc.T("main.focusPill.idle");
         }
+
+        if (!_isCleaningMemory && DateTimeOffset.UtcNow >= _memoryFeedbackUntil)
+        {
+            ApplySystemMetrics(_systemMonitor.Latest);
+        }
+    }
+
+    private void OnSystemMetricsUpdated(SystemMetricsSnapshot snapshot)
+    {
+        OnUi(() => ApplySystemMetrics(snapshot));
+    }
+
+    private void ApplySystemMetrics(SystemMetricsSnapshot snapshot)
+    {
+        CpuMonitorText = Loc.F("sysmon.cpu", (int)Math.Round(snapshot.CpuPercent));
+        if (!_isCleaningMemory && DateTimeOffset.UtcNow >= _memoryFeedbackUntil)
+        {
+            MemoryMonitorText = Loc.F("sysmon.mem", snapshot.MemoryPercent);
+        }
+        GpuMonitorText = snapshot.GpuPercent.HasValue
+            ? Loc.F("sysmon.gpu", (int)Math.Round(snapshot.GpuPercent.Value))
+            : Loc.T("sysmon.gpuUnavailable");
     }
 
     private void OnLogReceivedFromSerilog(LogEntry entry)
@@ -362,6 +432,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        _systemMonitor.MetricsUpdated -= OnSystemMetricsUpdated;
+        _systemMonitor.Dispose();
         _host.Diagnostics.LogReceived -= OnLogReceivedFromSerilog;
         foreach (var sub in _subscriptions)
         {

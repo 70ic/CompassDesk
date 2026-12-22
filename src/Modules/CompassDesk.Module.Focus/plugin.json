@@ -1,12 +1,12 @@
 {
   "id": "compassdesk.builtin.focus",
   "name": "专注模式模块（本体模块）",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "author": "CompassDesk Core Team",
   "description": "随本体发布的官方专注模式模块，在第 2 阶段从 plugins/ 动态加载。",
   "tier": "BuiltInModule",
   "loadPriority": 30,
   "entryAssembly": "CompassDesk.Module.Focus.dll",
   "moduleType": "CompassDesk.Module.Focus.FocusModule",
-  "minHostVersion": "α0.5"
+  "minHostVersion": "α0.6"
 }

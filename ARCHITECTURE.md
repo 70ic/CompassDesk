@@ -1,4 +1,4 @@
-# CompassDesk α0.5 架构
+# CompassDesk α0.6 架构
 
 ```mermaid
 flowchart TD
