@@ -198,25 +198,25 @@
         </StackPanel>
       </Grid>
 
-      <!-- 总览底部状态导航条（每项悬浮高亮并支持点击跳转） -->
-      <WrapPanel Margin="0,6,0,0" VerticalAlignment="Center">
+      <!-- 总览底部状态导航条（纯文字悬浮高亮，点击跳转） -->
+      <WrapPanel Margin="2,6,0,0" VerticalAlignment="Center">
         <Button Content="{Binding VersionStatusLabel}" Style="{StaticResource SubtleStatusLinkButtonStyle}"
-                Command="{Binding NavigateZoneCommand}" CommandParameter="module.settings" ToolTip="打开设置" />
-        <TextBlock Text="·" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="2,0" FontSize="12" />
+                Command="{Binding NavigateZoneCommand}" CommandParameter="module.settings" />
+        <TextBlock Text="·" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="5,0" FontSize="12" />
         <Button Content="{Binding ModulesStatusLabel}" Style="{StaticResource SubtleStatusLinkButtonStyle}"
-                Command="{Binding NavigateZoneCommand}" CommandParameter="module.modules" ToolTip="打开模块中心" />
-        <TextBlock Text="·" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="2,0" FontSize="12" />
+                Command="{Binding NavigateZoneCommand}" CommandParameter="module.modules" />
+        <TextBlock Text="·" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="5,0" FontSize="12" />
         <Button Content="{Binding RemindersStatusLabel}" Style="{StaticResource SubtleStatusLinkButtonStyle}"
-                Command="{Binding NavigateZoneCommand}" CommandParameter="module.reminders" ToolTip="打开日常提醒" />
-        <TextBlock Text="·" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="2,0" FontSize="12" />
+                Command="{Binding NavigateZoneCommand}" CommandParameter="module.reminders" />
+        <TextBlock Text="·" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="5,0" FontSize="12" />
         <Button Content="{Binding WayfinderStatusLabel}" Style="{StaticResource SubtleStatusLinkButtonStyle}"
-                Command="{Binding NavigateZoneCommand}" CommandParameter="module.wayfinder" ToolTip="打开索引与指路" />
-        <TextBlock Text="·" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="2,0" FontSize="12" />
+                Command="{Binding NavigateZoneCommand}" CommandParameter="module.wayfinder" />
+        <TextBlock Text="·" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="5,0" FontSize="12" />
         <Button Content="{Binding PluginsStatusLabel}" Style="{StaticResource SubtleStatusLinkButtonStyle}"
-                Command="{Binding NavigateZoneCommand}" CommandParameter="module.plugins" ToolTip="打开插件扩展" />
-        <TextBlock Text="·" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="2,0" FontSize="12" />
+                Command="{Binding NavigateZoneCommand}" CommandParameter="module.plugins" />
+        <TextBlock Text="·" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="5,0" FontSize="12" />
         <Button Content="{Binding LogStatusLabel}" Style="{StaticResource SubtleStatusLinkButtonStyle}"
-                Command="{Binding NavigateZoneCommand}" CommandParameter="module.diagnostics" ToolTip="打开日志排查" />
+                Command="{Binding NavigateZoneCommand}" CommandParameter="module.diagnostics" />
       </WrapPanel>
     </StackPanel>
   </ScrollViewer>
