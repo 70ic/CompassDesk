@@ -22,7 +22,7 @@
       <ItemsControl ItemsSource="{Binding Modules}">
         <ItemsControl.ItemTemplate>
           <DataTemplate>
-            <Border Style="{StaticResource HoverRowBorderStyle}" Background="{DynamicResource SurfaceBrush}" Margin="0,0,0,6" Padding="14,12">
+            <ContentControl Style="{StaticResource SurfaceHoverRowControlStyle}" Margin="0,0,0,6">
               <Grid>
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="*" />
@@ -54,7 +54,7 @@
                           CommandParameter="{Binding}" />
                 </StackPanel>
               </Grid>
-            </Border>
+            </ContentControl>
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>

@@ -80,7 +80,7 @@
           <ItemsControl ItemsSource="{Binding History}">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
-                <Border Style="{StaticResource HoverRowBorderStyle}" Margin="0,0,0,2">
+                <ContentControl Style="{StaticResource HoverRowControlStyle}" Margin="0,0,0,2">
                   <Grid>
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="*" />
@@ -92,7 +92,7 @@
                     </StackPanel>
                     <TextBlock Grid.Column="1" Text="{Binding EndedAt, StringFormat={}{0:MM-dd HH:mm}}" Style="{StaticResource MutedTextStyle}" />
                   </Grid>
-                </Border>
+                </ContentControl>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>

@@ -30,67 +30,30 @@
           </StackPanel>
         </StackPanel>
 
-      <!-- 顶部精简指标条（悬浮高亮可点击） -->
+      <!-- 顶部精简指标条（悬浮平滑高亮可点击） -->
       <UniformGrid Columns="4" Margin="0,0,0,22">
-        <Button Command="{Binding NavigateZoneCommand}" CommandParameter="module.reminders"
-                Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Left" Padding="0" Margin="0,0,14,0" Cursor="Hand">
-          <Button.Template>
-            <ControlTemplate TargetType="Button">
-              <Border Style="{StaticResource HoverCardBorderStyle}">
-                <ContentPresenter />
-              </Border>
-            </ControlTemplate>
-          </Button.Template>
-          <StackPanel>
-            <TextBlock Text="{Binding [overview.kpi.pendingReminders], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource MutedTextStyle}" />
-            <TextBlock Text="{Binding PendingReminderCount}" FontSize="26" FontWeight="SemiBold" Margin="0,4,0,0" Foreground="{DynamicResource TextPrimaryBrush}" />
-          </StackPanel>
-        </Button>
+        <Button Style="{StaticResource KpiCardButtonStyle}"
+                Tag="{Binding [overview.kpi.pendingReminders], Source={x:Static loc:Loc.Instance}}"
+                Content="{Binding PendingReminderCount}"
+                Command="{Binding NavigateZoneCommand}" CommandParameter="module.reminders"
+                Margin="0,0,14,0" />
 
-        <Button Command="{Binding QuickStartFocusCommand}"
-                Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Left" Padding="0" Margin="0,0,14,0" Cursor="Hand">
-          <Button.Template>
-            <ControlTemplate TargetType="Button">
-              <Border Style="{StaticResource HoverCardBorderStyle}">
-                <ContentPresenter />
-              </Border>
-            </ControlTemplate>
-          </Button.Template>
-          <StackPanel>
-            <TextBlock Text="{Binding [overview.kpi.todayFocusMinutes], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource MutedTextStyle}" />
-            <TextBlock Text="{Binding TodayFocusMinutes}" FontSize="26" FontWeight="SemiBold" Margin="0,4,0,0" Foreground="{DynamicResource TextPrimaryBrush}" />
-          </StackPanel>
-        </Button>
+        <Button Style="{StaticResource KpiCardButtonStyle}"
+                Tag="{Binding [overview.kpi.todayFocusMinutes], Source={x:Static loc:Loc.Instance}}"
+                Content="{Binding TodayFocusMinutes}"
+                Command="{Binding QuickStartFocusCommand}"
+                Margin="0,0,14,0" />
 
-        <Button Command="{Binding NavigateZoneCommand}" CommandParameter="module.wayfinder"
-                Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Left" Padding="0" Margin="0,0,14,0" Cursor="Hand">
-          <Button.Template>
-            <ControlTemplate TargetType="Button">
-              <Border Style="{StaticResource HoverCardBorderStyle}">
-                <ContentPresenter />
-              </Border>
-            </ControlTemplate>
-          </Button.Template>
-          <StackPanel>
-            <TextBlock Text="{Binding [overview.kpi.indexedEntries], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource MutedTextStyle}" />
-            <TextBlock Text="{Binding IndexedCount}" FontSize="26" FontWeight="SemiBold" Margin="0,4,0,0" Foreground="{DynamicResource TextPrimaryBrush}" />
-          </StackPanel>
-        </Button>
+        <Button Style="{StaticResource KpiCardButtonStyle}"
+                Tag="{Binding [overview.kpi.indexedEntries], Source={x:Static loc:Loc.Instance}}"
+                Content="{Binding IndexedCount}"
+                Command="{Binding NavigateZoneCommand}" CommandParameter="module.wayfinder"
+                Margin="0,0,14,0" />
 
-        <Button Command="{Binding NavigateZoneCommand}" CommandParameter="module.plugins"
-                Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Left" Padding="0" Cursor="Hand">
-          <Button.Template>
-            <ControlTemplate TargetType="Button">
-              <Border Style="{StaticResource HoverCardBorderStyle}">
-                <ContentPresenter />
-              </Border>
-            </ControlTemplate>
-          </Button.Template>
-          <StackPanel>
-            <TextBlock Text="{Binding [overview.kpi.loadedPlugins], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource MutedTextStyle}" />
-            <TextBlock Text="{Binding LoadedPluginCount}" FontSize="26" FontWeight="SemiBold" Margin="0,4,0,0" Foreground="{DynamicResource TextPrimaryBrush}" />
-          </StackPanel>
-        </Button>
+        <Button Style="{StaticResource KpiCardButtonStyle}"
+                Tag="{Binding [overview.kpi.loadedPlugins], Source={x:Static loc:Loc.Instance}}"
+                Content="{Binding LoadedPluginCount}"
+                Command="{Binding NavigateZoneCommand}" CommandParameter="module.plugins" />
       </UniformGrid>
 
       <!-- 两列内容 -->
@@ -116,7 +79,7 @@
               <ItemsControl ItemsSource="{Binding UpcomingReminders}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
-                    <Border Style="{StaticResource HoverRowBorderStyle}" Margin="0,0,0,2">
+                    <ContentControl Style="{StaticResource HoverRowControlStyle}" Margin="0,0,0,2">
                       <Grid>
                         <Grid.ColumnDefinitions>
                           <ColumnDefinition Width="*" />
@@ -126,7 +89,7 @@
                         <TextBlock Grid.Column="1" Text="{Binding DueAt, StringFormat={}{0:MM-dd HH:mm}}"
                                    Foreground="{DynamicResource TextMutedBrush}" FontSize="12" Margin="12,0,0,0" VerticalAlignment="Center" />
                       </Grid>
-                    </Border>
+                    </ContentControl>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
@@ -165,7 +128,7 @@
               <ItemsControl ItemsSource="{Binding PinnedWaypoints}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
-                    <Border Style="{StaticResource HoverRowBorderStyle}" Margin="0,0,0,2">
+                    <ContentControl Style="{StaticResource HoverRowControlStyle}" Margin="0,0,0,2">
                       <Grid>
                         <Grid.ColumnDefinitions>
                           <ColumnDefinition Width="*" />
@@ -184,7 +147,7 @@
                                   CommandParameter="{Binding}" />
                         </StackPanel>
                       </Grid>
-                    </Border>
+                    </ContentControl>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
@@ -205,7 +168,7 @@
               <ItemsControl ItemsSource="{Binding PluginHighlights}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
-                    <Border Style="{StaticResource HoverRowBorderStyle}" Margin="0,0,0,2">
+                    <ContentControl Style="{StaticResource HoverRowControlStyle}" Margin="0,0,0,2">
                       <StackPanel>
                         <StackPanel Orientation="Horizontal">
                           <TextBlock Text="{Binding IconGlyph}" FontFamily="Segoe MDL2 Assets" FontSize="12.5"
@@ -214,7 +177,7 @@
                         </StackPanel>
                         <TextBlock Text="{Binding Description}" Style="{StaticResource MutedTextStyle}" FontSize="11.5" Margin="20,2,0,0" />
                       </StackPanel>
-                    </Border>
+                    </ContentControl>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>

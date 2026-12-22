@@ -59,7 +59,184 @@
     </Style.Triggers>
   </Style>
 
-  <!-- 极简文字悬浮高亮按钮（无背景框，140ms 快速平滑变色） -->
+  <!-- 平滑悬浮高亮行（无边框，160ms/180ms 淡入淡出） -->
+  <Style x:Key="HoverRowControlStyle" TargetType="ContentControl">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="10,8" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="IsTabStop" Value="False" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ContentControl">
+          <Grid>
+            <Border x:Name="BaseBg" Background="{TemplateBinding Background}" CornerRadius="6" />
+            <Border x:Name="HoverBg" Background="{DynamicResource CardHoverBrush}" CornerRadius="6" Opacity="0" IsHitTestVisible="False" />
+            <Border Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+            </Border>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Trigger.EnterActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="HoverBg" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.16">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                  </Storyboard>
+                </BeginStoryboard>
+              </Trigger.EnterActions>
+              <Trigger.ExitActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="HoverBg" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                  </Storyboard>
+                </BeginStoryboard>
+              </Trigger.ExitActions>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="SurfaceHoverRowControlStyle" TargetType="ContentControl" BasedOn="{StaticResource HoverRowControlStyle}">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    <Setter Property="Padding" Value="14,12" />
+  </Style>
+
+  <!-- 总览 KPI 指标卡按钮（背景与文字同步平滑渐变高亮） -->
+  <Style x:Key="KpiCardButtonStyle" TargetType="Button">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="14,12" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Grid>
+            <Border x:Name="BaseBg" Background="{TemplateBinding Background}" CornerRadius="8" />
+            <Border x:Name="HoverBg" Background="{DynamicResource CardHoverBrush}" CornerRadius="8" Opacity="0" IsHitTestVisible="False" />
+            <Border Padding="{TemplateBinding Padding}">
+              <StackPanel>
+                <Grid>
+                  <TextBlock x:Name="BaseLabel"
+                             Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                             FontSize="12"
+                             Foreground="{DynamicResource TextSecondaryBrush}"
+                             TextWrapping="Wrap"
+                             Opacity="1" />
+                  <TextBlock x:Name="HoverLabel"
+                             Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                             FontSize="12"
+                             Foreground="{DynamicResource TextPrimaryBrush}"
+                             TextWrapping="Wrap"
+                             Opacity="0"
+                             IsHitTestVisible="False" />
+                </Grid>
+                <Grid Margin="0,4,0,0">
+                  <TextBlock x:Name="BaseValue"
+                             Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}"
+                             FontSize="26"
+                             FontWeight="SemiBold"
+                             Foreground="{DynamicResource TextPrimaryBrush}"
+                             Opacity="1" />
+                  <TextBlock x:Name="HoverValue"
+                             Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}"
+                             FontSize="26"
+                             FontWeight="SemiBold"
+                             Foreground="{DynamicResource AccentBrush}"
+                             Opacity="0"
+                             IsHitTestVisible="False" />
+                </Grid>
+              </StackPanel>
+            </Border>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Trigger.EnterActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="HoverBg" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.18">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="BaseLabel" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseIn" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="HoverLabel" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.18">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="BaseValue" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseIn" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="HoverValue" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.18">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                  </Storyboard>
+                </BeginStoryboard>
+              </Trigger.EnterActions>
+              <Trigger.ExitActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="HoverBg" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.20">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="BaseLabel" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.20">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="HoverLabel" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.20">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseIn" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="BaseValue" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.20">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="HoverValue" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.20">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseIn" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                  </Storyboard>
+                </BeginStoryboard>
+              </Trigger.ExitActions>
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+              <Setter Property="Opacity" Value="0.82" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- 极简文字悬浮高亮按钮（无背景框，180ms/200ms 非衰减平滑变色） -->
   <Style x:Key="HoverLinkButtonStyle" TargetType="Button">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
@@ -67,6 +244,8 @@
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Padding" Value="6,3" />
     <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="FocusVisualStyle" Value="{x:Null}" />
     <Setter Property="Template">
@@ -74,14 +253,18 @@
         <ControlTemplate TargetType="Button">
           <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
             <Grid>
-              <ContentPresenter x:Name="BaseContent" Opacity="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+              <ContentPresenter x:Name="BaseContent" Opacity="1"
+                                HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
                 <ContentPresenter.Resources>
                   <Style TargetType="TextBlock">
                     <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                   </Style>
                 </ContentPresenter.Resources>
               </ContentPresenter>
-              <ContentPresenter x:Name="HoverContent" Opacity="0" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center">
+              <ContentPresenter x:Name="HoverContent" Opacity="0" IsHitTestVisible="False"
+                                HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
                 <ContentPresenter.Resources>
                   <Style TargetType="TextBlock">
                     <Setter Property="Foreground" Value="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=Button}}" />
@@ -95,14 +278,14 @@
               <Trigger.EnterActions>
                 <BeginStoryboard>
                   <Storyboard>
-                    <DoubleAnimation Storyboard.TargetName="BaseContent" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.14">
+                    <DoubleAnimation Storyboard.TargetName="BaseContent" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18">
                       <DoubleAnimation.EasingFunction>
-                        <CubicEase EasingMode="EaseOut" />
+                        <QuadraticEase EasingMode="EaseIn" />
                       </DoubleAnimation.EasingFunction>
                     </DoubleAnimation>
-                    <DoubleAnimation Storyboard.TargetName="HoverContent" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.14">
+                    <DoubleAnimation Storyboard.TargetName="HoverContent" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.18">
                       <DoubleAnimation.EasingFunction>
-                        <CubicEase EasingMode="EaseOut" />
+                        <QuadraticEase EasingMode="EaseOut" />
                       </DoubleAnimation.EasingFunction>
                     </DoubleAnimation>
                   </Storyboard>
@@ -111,14 +294,14 @@
               <Trigger.ExitActions>
                 <BeginStoryboard>
                   <Storyboard>
-                    <DoubleAnimation Storyboard.TargetName="BaseContent" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.16">
+                    <DoubleAnimation Storyboard.TargetName="BaseContent" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.20">
                       <DoubleAnimation.EasingFunction>
-                        <CubicEase EasingMode="EaseOut" />
+                        <QuadraticEase EasingMode="EaseOut" />
                       </DoubleAnimation.EasingFunction>
                     </DoubleAnimation>
-                    <DoubleAnimation Storyboard.TargetName="HoverContent" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16">
+                    <DoubleAnimation Storyboard.TargetName="HoverContent" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.20">
                       <DoubleAnimation.EasingFunction>
-                        <CubicEase EasingMode="EaseOut" />
+                        <QuadraticEase EasingMode="EaseIn" />
                       </DoubleAnimation.EasingFunction>
                     </DoubleAnimation>
                   </Storyboard>
@@ -166,24 +349,49 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
-          <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
-            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center">
-              <ContentPresenter.Resources>
-                <Style TargetType="TextBlock">
-                  <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                </Style>
-              </ContentPresenter.Resources>
-            </ContentPresenter>
-          </Border>
+          <Grid x:Name="Root">
+            <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6" />
+            <Border x:Name="HoverOverlay" Background="#FFFFFF" CornerRadius="6" Opacity="0" IsHitTestVisible="False" />
+            <Border Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center">
+                <ContentPresenter.Resources>
+                  <Style TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                  </Style>
+                </ContentPresenter.Resources>
+              </ContentPresenter>
+            </Border>
+          </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-              <Setter TargetName="Bd" Property="Opacity" Value="0.88" />
+              <Trigger.EnterActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0.12" Duration="0:0:0.15">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                  </Storyboard>
+                </BeginStoryboard>
+              </Trigger.EnterActions>
+              <Trigger.ExitActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="HoverOverlay" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                  </Storyboard>
+                </BeginStoryboard>
+              </Trigger.ExitActions>
             </Trigger>
             <Trigger Property="IsPressed" Value="True">
-              <Setter TargetName="Bd" Property="Opacity" Value="0.74" />
+              <Setter TargetName="Root" Property="Opacity" Value="0.78" />
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
-              <Setter TargetName="Bd" Property="Opacity" Value="0.4" />
+              <Setter TargetName="Root" Property="Opacity" Value="0.4" />
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -202,21 +410,49 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
-          <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
-            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center">
-              <ContentPresenter.Resources>
-                <Style TargetType="TextBlock">
-                  <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                </Style>
-              </ContentPresenter.Resources>
-            </ContentPresenter>
-          </Border>
+          <Grid x:Name="Root">
+            <Border x:Name="BaseBg" Background="{TemplateBinding Background}" CornerRadius="6" />
+            <Border x:Name="HoverBg" Background="{DynamicResource CardHoverBrush}" CornerRadius="6" Opacity="0" IsHitTestVisible="False" />
+            <Border Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center">
+                <ContentPresenter.Resources>
+                  <Style TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                  </Style>
+                </ContentPresenter.Resources>
+              </ContentPresenter>
+            </Border>
+          </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-              <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBrush}" />
+              <Trigger.EnterActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="HoverBg" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.15">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                  </Storyboard>
+                </BeginStoryboard>
+              </Trigger.EnterActions>
+              <Trigger.ExitActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="HoverBg" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                  </Storyboard>
+                </BeginStoryboard>
+              </Trigger.ExitActions>
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+              <Setter TargetName="Root" Property="Opacity" Value="0.78" />
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
-              <Setter TargetName="Bd" Property="Opacity" Value="0.4" />
+              <Setter TargetName="Root" Property="Opacity" Value="0.4" />
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -229,10 +465,11 @@
     <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
   </Style>
 
-  <!-- 左侧极简导航按钮（悬浮文字高亮） -->
+  <!-- 左侧极简导航按钮（双层 ContentControl 非衰减平滑文字+背景高亮） -->
   <Style x:Key="NavButtonStyle" TargetType="Button">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TextPrimaryBrush}" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Padding" Value="10,8" />
     <Setter Property="HorizontalContentAlignment" Value="Left" />
@@ -241,19 +478,92 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
-          <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
-            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center">
-              <ContentPresenter.Resources>
-                <Style TargetType="TextBlock">
-                  <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                </Style>
-              </ContentPresenter.Resources>
-            </ContentPresenter>
-          </Border>
+          <Grid>
+            <Border x:Name="HoverBg" Background="{DynamicResource CardBrush}" CornerRadius="6" Opacity="0" IsHitTestVisible="False" />
+            <Border x:Name="BaseBg" Background="{TemplateBinding Background}" CornerRadius="6" />
+            <Border Padding="{TemplateBinding Padding}">
+              <Grid>
+                <ContentControl x:Name="BaseLayer"
+                                Opacity="1"
+                                Focusable="False"
+                                IsTabStop="False"
+                                Foreground="{TemplateBinding Foreground}"
+                                Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}"
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalContentAlignment="Center">
+                  <ContentControl.Resources>
+                    <Style TargetType="TextBlock">
+                      <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ContentControl}}" />
+                    </Style>
+                  </ContentControl.Resources>
+                </ContentControl>
+                <ContentControl x:Name="HoverLayer"
+                                Opacity="0"
+                                Focusable="False"
+                                IsTabStop="False"
+                                IsHitTestVisible="False"
+                                Foreground="{TemplateBinding BorderBrush}"
+                                Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}"
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalContentAlignment="Center">
+                  <ContentControl.Resources>
+                    <Style TargetType="TextBlock">
+                      <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ContentControl}}" />
+                    </Style>
+                  </ContentControl.Resources>
+                </ContentControl>
+              </Grid>
+            </Border>
+          </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-              <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-              <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardBrush}" />
+              <Trigger.EnterActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="HoverBg" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.16">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="BaseLayer" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseIn" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="HoverLayer" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.18">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                  </Storyboard>
+                </BeginStoryboard>
+              </Trigger.EnterActions>
+              <Trigger.ExitActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="HoverBg" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="BaseLayer" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.20">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="HoverLayer" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.20">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseIn" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                  </Storyboard>
+                </BeginStoryboard>
+              </Trigger.ExitActions>
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+              <Setter Property="Opacity" Value="0.78" />
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -317,28 +627,89 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ToggleButton">
-          <Border x:Name="Bd"
-                  Background="{DynamicResource InputBgBrush}"
-                  BorderBrush="{DynamicResource BorderBrushSubtle}"
-                  BorderThickness="1"
-                  CornerRadius="6">
+          <Grid>
+            <Border x:Name="Bd"
+                    Background="{DynamicResource InputBgBrush}"
+                    BorderBrush="{DynamicResource BorderBrushSubtle}"
+                    BorderThickness="1"
+                    CornerRadius="6" />
+            <Border x:Name="HoverBd"
+                    Background="Transparent"
+                    BorderBrush="{DynamicResource TextMutedBrush}"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    Opacity="0"
+                    IsHitTestVisible="False" />
             <Grid>
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="26" />
               </Grid.ColumnDefinitions>
-              <TextBlock Grid.Column="1"
+              <TextBlock x:Name="BaseArrow"
+                         Grid.Column="1"
                          FontFamily="Segoe MDL2 Assets"
                          Text="&#xE70D;"
                          FontSize="10"
                          Foreground="{DynamicResource TextSecondaryBrush}"
                          HorizontalAlignment="Center"
-                         VerticalAlignment="Center" />
+                         VerticalAlignment="Center"
+                         Opacity="1" />
+              <TextBlock x:Name="HoverArrow"
+                         Grid.Column="1"
+                         FontFamily="Segoe MDL2 Assets"
+                         Text="&#xE70D;"
+                         FontSize="10"
+                         Foreground="{DynamicResource TextPrimaryBrush}"
+                         HorizontalAlignment="Center"
+                         VerticalAlignment="Center"
+                         Opacity="0"
+                         IsHitTestVisible="False" />
             </Grid>
-          </Border>
+          </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-              <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource TextMutedBrush}" />
+              <Trigger.EnterActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="HoverBd" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.15">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="BaseArrow" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.15">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseIn" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="HoverArrow" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.15">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                  </Storyboard>
+                </BeginStoryboard>
+              </Trigger.EnterActions>
+              <Trigger.ExitActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="HoverBd" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="BaseArrow" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.18">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="HoverArrow" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseIn" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                  </Storyboard>
+                </BeginStoryboard>
+              </Trigger.ExitActions>
             </Trigger>
             <Trigger Property="IsChecked" Value="True">
               <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
@@ -496,17 +867,42 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ListViewItem">
-          <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}" Margin="2,1">
-            <GridViewRowPresenter Columns="{TemplateBinding GridView.ColumnCollection}"
-                                  Content="{TemplateBinding Content}"
-                                  VerticalAlignment="Center" />
-          </Border>
+          <Grid Margin="2,1">
+            <Border x:Name="HoverBg" Background="{DynamicResource CardHoverBrush}" CornerRadius="4" Opacity="0" IsHitTestVisible="False" />
+            <Border x:Name="SelectedBg" Background="{DynamicResource AccentSoftBrush}" CornerRadius="4" Opacity="0" IsHitTestVisible="False" />
+            <Border Padding="{TemplateBinding Padding}">
+              <GridViewRowPresenter Columns="{TemplateBinding GridView.ColumnCollection}"
+                                    Content="{TemplateBinding Content}"
+                                    VerticalAlignment="Center" />
+            </Border>
+          </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-              <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBrush}" />
+              <Trigger.EnterActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="HoverBg" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.15">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                  </Storyboard>
+                </BeginStoryboard>
+              </Trigger.EnterActions>
+              <Trigger.ExitActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="HoverBg" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                  </Storyboard>
+                </BeginStoryboard>
+              </Trigger.ExitActions>
             </Trigger>
             <Trigger Property="IsSelected" Value="True">
-              <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+              <Setter TargetName="SelectedBg" Property="Opacity" Value="1" />
               <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
             </Trigger>
           </ControlTemplate.Triggers>
@@ -561,29 +957,53 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="CalendarDayButton">
-          <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="5" Margin="1">
-            <ContentPresenter x:Name="NormalText" HorizontalAlignment="Center" VerticalAlignment="Center">
-              <ContentPresenter.Resources>
-                <Style TargetType="TextBlock">
-                  <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=CalendarDayButton}}" />
-                </Style>
-              </ContentPresenter.Resources>
-            </ContentPresenter>
-          </Border>
+          <Grid Margin="1">
+            <Border x:Name="HoverBg" Background="{DynamicResource CardHoverBrush}" CornerRadius="5" Opacity="0" IsHitTestVisible="False" />
+            <Border x:Name="BaseBg" Background="{TemplateBinding Background}" CornerRadius="5">
+              <ContentPresenter x:Name="NormalText" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <ContentPresenter.Resources>
+                  <Style TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=CalendarDayButton}}" />
+                  </Style>
+                </ContentPresenter.Resources>
+              </ContentPresenter>
+            </Border>
+          </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsInactive" Value="True">
               <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
             </Trigger>
             <Trigger Property="IsMouseOver" Value="True">
-              <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBrush}" />
+              <Trigger.EnterActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="HoverBg" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.14">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                  </Storyboard>
+                </BeginStoryboard>
+              </Trigger.EnterActions>
+              <Trigger.ExitActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="HoverBg" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                  </Storyboard>
+                </BeginStoryboard>
+              </Trigger.ExitActions>
             </Trigger>
             <Trigger Property="IsToday" Value="True">
-              <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+              <Setter TargetName="BaseBg" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
               <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
               <Setter Property="FontWeight" Value="SemiBold" />
             </Trigger>
             <Trigger Property="IsSelected" Value="True">
-              <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentBrush}" />
+              <Setter TargetName="BaseBg" Property="Background" Value="{DynamicResource AccentBrush}" />
               <Setter Property="Foreground" Value="#FFFFFF" />
               <Setter Property="FontWeight" Value="SemiBold" />
             </Trigger>
@@ -607,24 +1027,48 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="CalendarButton">
-          <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="5" Margin="2">
-            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center">
-              <ContentPresenter.Resources>
-                <Style TargetType="TextBlock">
-                  <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=CalendarButton}}" />
-                </Style>
-              </ContentPresenter.Resources>
-            </ContentPresenter>
-          </Border>
+          <Grid Margin="2">
+            <Border x:Name="HoverBg" Background="{DynamicResource CardHoverBrush}" CornerRadius="5" Opacity="0" IsHitTestVisible="False" />
+            <Border x:Name="BaseBg" Background="{TemplateBinding Background}" CornerRadius="5">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center">
+                <ContentPresenter.Resources>
+                  <Style TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=CalendarButton}}" />
+                  </Style>
+                </ContentPresenter.Resources>
+              </ContentPresenter>
+            </Border>
+          </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsInactive" Value="True">
               <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
             </Trigger>
             <Trigger Property="IsMouseOver" Value="True">
-              <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBrush}" />
+              <Trigger.EnterActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="HoverBg" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.14">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                  </Storyboard>
+                </BeginStoryboard>
+              </Trigger.EnterActions>
+              <Trigger.ExitActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="HoverBg" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                  </Storyboard>
+                </BeginStoryboard>
+              </Trigger.ExitActions>
             </Trigger>
             <Trigger Property="HasSelectedDays" Value="True">
-              <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentBrush}" />
+              <Setter TargetName="BaseBg" Property="Background" Value="{DynamicResource AccentBrush}" />
               <Setter Property="Foreground" Value="#FFFFFF" />
             </Trigger>
           </ControlTemplate.Triggers>
@@ -636,25 +1080,78 @@
   <Style x:Key="ModernCalendarNavButtonStyle" TargetType="Button">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TextPrimaryBrush}" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="FocusVisualStyle" Value="{x:Null}" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
-          <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="5" Padding="6,4">
-            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center">
-              <ContentPresenter.Resources>
-                <Style TargetType="TextBlock">
-                  <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                </Style>
-              </ContentPresenter.Resources>
-            </ContentPresenter>
-          </Border>
+          <Grid>
+            <Border x:Name="HoverBg" Background="{DynamicResource CardHoverBrush}" CornerRadius="5" Opacity="0" IsHitTestVisible="False" />
+            <Border Background="{TemplateBinding Background}" CornerRadius="5" Padding="6,4">
+              <Grid>
+                <ContentPresenter x:Name="BaseContent" Opacity="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                  <ContentPresenter.Resources>
+                    <Style TargetType="TextBlock">
+                      <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                    </Style>
+                  </ContentPresenter.Resources>
+                </ContentPresenter>
+                <ContentPresenter x:Name="HoverContent" Opacity="0" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center">
+                  <ContentPresenter.Resources>
+                    <Style TargetType="TextBlock">
+                      <Setter Property="Foreground" Value="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=Button}}" />
+                    </Style>
+                  </ContentPresenter.Resources>
+                </ContentPresenter>
+              </Grid>
+            </Border>
+          </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-              <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBrush}" />
-              <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+              <Trigger.EnterActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="HoverBg" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.16">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="BaseContent" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseIn" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="HoverContent" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.16">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                  </Storyboard>
+                </BeginStoryboard>
+              </Trigger.EnterActions>
+              <Trigger.ExitActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="HoverBg" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="BaseContent" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.18">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="HoverContent" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseIn" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                  </Storyboard>
+                </BeginStoryboard>
+              </Trigger.ExitActions>
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -694,13 +1191,11 @@
                   <ColumnDefinition Width="*" />
                   <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Button x:Name="PART_PreviousButton" Grid.Column="0" Style="{StaticResource ModernCalendarNavButtonStyle}" Focusable="False">
-                  <TextBlock Text="&#xE76B;" FontFamily="Segoe MDL2 Assets" FontSize="11" />
-                </Button>
+                <Button x:Name="PART_PreviousButton" Grid.Column="0" Style="{StaticResource ModernCalendarNavButtonStyle}" Focusable="False"
+                        Content="&#xE76B;" FontFamily="Segoe MDL2 Assets" FontSize="11" />
                 <Button x:Name="PART_HeaderButton" Grid.Column="1" Style="{StaticResource ModernCalendarNavButtonStyle}" FontWeight="SemiBold" FontSize="13" Focusable="False" HorizontalAlignment="Center" />
-                <Button x:Name="PART_NextButton" Grid.Column="2" Style="{StaticResource ModernCalendarNavButtonStyle}" Focusable="False">
-                  <TextBlock Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="11" />
-                </Button>
+                <Button x:Name="PART_NextButton" Grid.Column="2" Style="{StaticResource ModernCalendarNavButtonStyle}" Focusable="False"
+                        Content="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="11" />
               </Grid>
               <Grid x:Name="PART_MonthView" Grid.Row="1" HorizontalAlignment="Center" Visibility="Visible">
                 <Grid.ColumnDefinitions>
@@ -788,17 +1283,60 @@
                 <Button.Template>
                   <ControlTemplate TargetType="Button">
                     <Border Background="Transparent">
-                      <TextBlock x:Name="Icon"
-                                 Text="&#xE787;"
-                                 FontFamily="Segoe MDL2 Assets"
-                                 FontSize="13"
-                                 Foreground="{DynamicResource TextSecondaryBrush}"
-                                 HorizontalAlignment="Center"
-                                 VerticalAlignment="Center" />
+                      <Grid>
+                        <TextBlock x:Name="BaseIcon"
+                                   Text="&#xE787;"
+                                   FontFamily="Segoe MDL2 Assets"
+                                   FontSize="13"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   Opacity="1" />
+                        <TextBlock x:Name="HoverIcon"
+                                   Text="&#xE787;"
+                                   FontFamily="Segoe MDL2 Assets"
+                                   FontSize="13"
+                                   Foreground="{DynamicResource AccentBrush}"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   Opacity="0"
+                                   IsHitTestVisible="False" />
+                      </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                       <Trigger Property="IsMouseOver" Value="True">
-                        <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                        <Trigger.EnterActions>
+                          <BeginStoryboard>
+                            <Storyboard>
+                              <DoubleAnimation Storyboard.TargetName="BaseIcon" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16">
+                                <DoubleAnimation.EasingFunction>
+                                  <QuadraticEase EasingMode="EaseIn" />
+                                </DoubleAnimation.EasingFunction>
+                              </DoubleAnimation>
+                              <DoubleAnimation Storyboard.TargetName="HoverIcon" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.16">
+                                <DoubleAnimation.EasingFunction>
+                                  <QuadraticEase EasingMode="EaseOut" />
+                                </DoubleAnimation.EasingFunction>
+                              </DoubleAnimation>
+                            </Storyboard>
+                          </BeginStoryboard>
+                        </Trigger.EnterActions>
+                        <Trigger.ExitActions>
+                          <BeginStoryboard>
+                            <Storyboard>
+                              <DoubleAnimation Storyboard.TargetName="BaseIcon" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.18">
+                                <DoubleAnimation.EasingFunction>
+                                  <QuadraticEase EasingMode="EaseOut" />
+                                </DoubleAnimation.EasingFunction>
+                              </DoubleAnimation>
+                              <DoubleAnimation Storyboard.TargetName="HoverIcon" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18">
+                                <DoubleAnimation.EasingFunction>
+                                  <QuadraticEase EasingMode="EaseIn" />
+                                </DoubleAnimation.EasingFunction>
+                              </DoubleAnimation>
+                            </Storyboard>
+                          </BeginStoryboard>
+                        </Trigger.ExitActions>
                       </Trigger>
                     </ControlTemplate.Triggers>
                   </ControlTemplate>
@@ -1028,53 +1566,105 @@
               <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <Border x:Name="Box"
-                    Grid.Column="0"
-                    Width="15"
-                    Height="15"
-                    CornerRadius="4"
-                    Background="{DynamicResource InputBgBrush}"
-                    BorderBrush="{DynamicResource TextMutedBrush}"
-                    BorderThickness="1"
-                    VerticalAlignment="Center"
-                    Margin="0,0,7,0">
-              <Grid>
-                <Path x:Name="CheckMark"
-                      Data="M 0,4.5 L 3.5,8 L 9.5,0.5"
-                      Width="9.5"
-                      Height="8.5"
-                      Stretch="Uniform"
-                      Stroke="#FFFFFF"
-                      StrokeThickness="1.7"
-                      StrokeStartLineCap="Round"
-                      StrokeEndLineCap="Round"
-                      StrokeLineJoin="Round"
-                      HorizontalAlignment="Center"
-                      VerticalAlignment="Center"
-                      Opacity="0" />
-                <Rectangle x:Name="IndeterminateMark"
-                           Width="7"
-                           Height="1.8"
-                           RadiusX="0.9"
-                           RadiusY="0.9"
-                           Fill="#FFFFFF"
-                           HorizontalAlignment="Center"
-                           VerticalAlignment="Center"
-                           Opacity="0" />
-              </Grid>
-            </Border>
-            <ContentPresenter Grid.Column="1" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="True">
-              <ContentPresenter.Resources>
-                <Style TargetType="TextBlock">
-                  <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=CheckBox}}" />
-                </Style>
-              </ContentPresenter.Resources>
-            </ContentPresenter>
+            <Grid Grid.Column="0" Width="15" Height="15" VerticalAlignment="Center" Margin="0,0,7,0">
+              <Border x:Name="Box"
+                      CornerRadius="4"
+                      Background="{DynamicResource InputBgBrush}"
+                      BorderBrush="{DynamicResource TextMutedBrush}"
+                      BorderThickness="1">
+                <Grid>
+                  <Path x:Name="CheckMark"
+                        Data="M 0,4.5 L 3.5,8 L 9.5,0.5"
+                        Width="9.5"
+                        Height="8.5"
+                        Stretch="Uniform"
+                        Stroke="#FFFFFF"
+                        StrokeThickness="1.7"
+                        StrokeStartLineCap="Round"
+                        StrokeEndLineCap="Round"
+                        StrokeLineJoin="Round"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Opacity="0" />
+                  <Rectangle x:Name="IndeterminateMark"
+                             Width="7"
+                             Height="1.8"
+                             RadiusX="0.9"
+                             RadiusY="0.9"
+                             Fill="#FFFFFF"
+                             HorizontalAlignment="Center"
+                             VerticalAlignment="Center"
+                             Opacity="0" />
+                </Grid>
+              </Border>
+              <Border x:Name="HoverBoxBorder"
+                      CornerRadius="4"
+                      BorderBrush="{DynamicResource AccentBrush}"
+                      BorderThickness="1"
+                      Opacity="0"
+                      IsHitTestVisible="False" />
+            </Grid>
+            <Grid Grid.Column="1" VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
+              <ContentPresenter x:Name="BaseContent" Opacity="1" RecognizesAccessKey="True">
+                <ContentPresenter.Resources>
+                  <Style TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=CheckBox}}" />
+                  </Style>
+                </ContentPresenter.Resources>
+              </ContentPresenter>
+              <ContentPresenter x:Name="HoverContent" Opacity="0" IsHitTestVisible="False" RecognizesAccessKey="True">
+                <ContentPresenter.Resources>
+                  <Style TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                  </Style>
+                </ContentPresenter.Resources>
+              </ContentPresenter>
+            </Grid>
           </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-              <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-              <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+              <Trigger.EnterActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="HoverBoxBorder" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.16">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="BaseContent" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseIn" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="HoverContent" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.16">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                  </Storyboard>
+                </BeginStoryboard>
+              </Trigger.EnterActions>
+              <Trigger.ExitActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="HoverBoxBorder" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="BaseContent" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.18">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetName="HoverContent" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18">
+                      <DoubleAnimation.EasingFunction>
+                        <QuadraticEase EasingMode="EaseIn" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                  </Storyboard>
+                </BeginStoryboard>
+              </Trigger.ExitActions>
             </Trigger>
             <Trigger Property="IsChecked" Value="True">
               <Setter TargetName="Box" Property="Background" Value="{DynamicResource AccentBrush}" />

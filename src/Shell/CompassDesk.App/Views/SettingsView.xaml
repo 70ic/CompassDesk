@@ -44,14 +44,14 @@
                 <Trigger.EnterActions>
                   <BeginStoryboard>
                     <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="BaseContent" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.14">
+                      <DoubleAnimation Storyboard.TargetName="BaseContent" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18">
                         <DoubleAnimation.EasingFunction>
-                          <CubicEase EasingMode="EaseOut" />
+                          <QuadraticEase EasingMode="EaseIn" />
                         </DoubleAnimation.EasingFunction>
                       </DoubleAnimation>
-                      <DoubleAnimation Storyboard.TargetName="HoverContent" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.14">
+                      <DoubleAnimation Storyboard.TargetName="HoverContent" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.18">
                         <DoubleAnimation.EasingFunction>
-                          <CubicEase EasingMode="EaseOut" />
+                          <QuadraticEase EasingMode="EaseOut" />
                         </DoubleAnimation.EasingFunction>
                       </DoubleAnimation>
                     </Storyboard>
@@ -60,14 +60,14 @@
                 <Trigger.ExitActions>
                   <BeginStoryboard>
                     <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="BaseContent" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.16">
+                      <DoubleAnimation Storyboard.TargetName="BaseContent" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.20">
                         <DoubleAnimation.EasingFunction>
-                          <CubicEase EasingMode="EaseOut" />
+                          <QuadraticEase EasingMode="EaseOut" />
                         </DoubleAnimation.EasingFunction>
                       </DoubleAnimation>
-                      <DoubleAnimation Storyboard.TargetName="HoverContent" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16">
+                      <DoubleAnimation Storyboard.TargetName="HoverContent" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.20">
                         <DoubleAnimation.EasingFunction>
-                          <CubicEase EasingMode="EaseOut" />
+                          <QuadraticEase EasingMode="EaseIn" />
                         </DoubleAnimation.EasingFunction>
                       </DoubleAnimation>
                     </Storyboard>
@@ -77,7 +77,28 @@
               <Trigger Property="Tag" Value="Active">
                 <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
                 <Setter Property="FontWeight" Value="SemiBold" />
-                <Setter TargetName="Indicator" Property="Opacity" Value="1" />
+                <Trigger.EnterActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="Indicator" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.18">
+                        <DoubleAnimation.EasingFunction>
+                          <QuadraticEase EasingMode="EaseOut" />
+                        </DoubleAnimation.EasingFunction>
+                      </DoubleAnimation>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.EnterActions>
+                <Trigger.ExitActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="Indicator" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18">
+                        <DoubleAnimation.EasingFunction>
+                          <QuadraticEase EasingMode="EaseOut" />
+                        </DoubleAnimation.EasingFunction>
+                      </DoubleAnimation>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.ExitActions>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -174,16 +195,40 @@
                             Cursor="Hand" Margin="0,0,8,0" Background="Transparent" BorderThickness="0" Padding="0">
                       <Button.Template>
                         <ControlTemplate TargetType="Button">
-                          <Border x:Name="Ring" Width="26" Height="26" CornerRadius="13" Background="Transparent"
-                                  BorderThickness="2" BorderBrush="Transparent">
+                          <Grid Width="26" Height="26">
+                            <Border x:Name="HoverRing" CornerRadius="13" Background="Transparent"
+                                    BorderThickness="2" BorderBrush="{DynamicResource TextMutedBrush}" Opacity="0" IsHitTestVisible="False" />
+                            <Border x:Name="SelectedRing" CornerRadius="13" Background="Transparent"
+                                    BorderThickness="2" BorderBrush="Transparent" />
                             <Ellipse Width="16" Height="16" Fill="{Binding Brush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                          </Border>
+                          </Grid>
                           <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                              <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource TextMutedBrush}" />
+                              <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                  <Storyboard>
+                                    <DoubleAnimation Storyboard.TargetName="HoverRing" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.15">
+                                      <DoubleAnimation.EasingFunction>
+                                        <QuadraticEase EasingMode="EaseOut" />
+                                      </DoubleAnimation.EasingFunction>
+                                    </DoubleAnimation>
+                                  </Storyboard>
+                                </BeginStoryboard>
+                              </Trigger.EnterActions>
+                              <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                  <Storyboard>
+                                    <DoubleAnimation Storyboard.TargetName="HoverRing" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18">
+                                      <DoubleAnimation.EasingFunction>
+                                        <QuadraticEase EasingMode="EaseOut" />
+                                      </DoubleAnimation.EasingFunction>
+                                    </DoubleAnimation>
+                                  </Storyboard>
+                                </BeginStoryboard>
+                              </Trigger.ExitActions>
                             </Trigger>
                             <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                              <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource TextPrimaryBrush}" />
+                              <Setter TargetName="SelectedRing" Property="BorderBrush" Value="{DynamicResource TextPrimaryBrush}" />
                             </DataTrigger>
                           </ControlTemplate.Triggers>
                         </ControlTemplate>
@@ -230,7 +275,7 @@
             <ItemsControl ItemsSource="{Binding Zones}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                  <Border Style="{StaticResource HoverRowBorderStyle}" Margin="0,0,0,2">
+                  <ContentControl Style="{StaticResource HoverRowControlStyle}" Margin="0,0,0,2">
                     <Grid>
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -254,7 +299,7 @@
                                 CommandParameter="{Binding}" />
                       </StackPanel>
                     </Grid>
-                  </Border>
+                  </ContentControl>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
@@ -278,7 +323,7 @@
             <ItemsControl ItemsSource="{Binding PluginRows}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                  <Border Style="{StaticResource HoverRowBorderStyle}" Margin="0,0,0,2">
+                  <ContentControl Style="{StaticResource HoverRowControlStyle}" Margin="0,0,0,2">
                     <Grid>
                       <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -299,7 +344,7 @@
                                 CommandParameter="{Binding Info}" />
                       </StackPanel>
                     </Grid>
-                  </Border>
+                  </ContentControl>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
