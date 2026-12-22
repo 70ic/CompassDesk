@@ -23,6 +23,7 @@ public sealed class PluginHostService : IPluginHostService
     private readonly ILogger _logger;
 
     private readonly object _lock = new();
+    private readonly SemaphoreSlim _packageGate = new(1, 1);
     private readonly List<LoadedHandle> _builtInHandles = new();
     private readonly List<LoadedHandle> _userHandles = new();
     private List<PluginRuntimeInfo> _builtInInfos = new();
@@ -65,7 +66,10 @@ public sealed class PluginHostService : IPluginHostService
     /// <summary>
     /// [Stage 2/3] 从 plugins/ 目录扫描并加载所有官方本体模块 (tier: BuiltInModule)。
     /// </summary>
-    public async Task LoadBuiltInModulesAsync(CancellationToken ct = default)
+    public Task LoadBuiltInModulesAsync(CancellationToken ct = default) =>
+        RunExclusiveAsync(LoadBuiltInCoreAsync, ct);
+
+    private async Task LoadBuiltInCoreAsync(CancellationToken ct)
     {
         await UnloadHandleListAsync(_builtInHandles, unregisterModules: true, ct).ConfigureAwait(false);
 
@@ -82,9 +86,10 @@ public sealed class PluginHostService : IPluginHostService
 
         _logger.Information("[Stage 2/3] 开始从 {Dir} 加载官方本体模块 (发现 {Count} 个) ...", PrimaryPluginDirectory, builtIns.Count);
 
+        var packageIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in builtIns)
         {
-            var result = await LoadPackageAsync(item, disabledIds, ct).ConfigureAwait(false);
+            var result = await LoadPackageAsync(item, disabledIds, packageIds, ct).ConfigureAwait(false);
             newInfos.Add(result.Info);
             if (result.Handle is not null)
             {
@@ -108,7 +113,10 @@ public sealed class PluginHostService : IPluginHostService
     /// [Stage 3/3] 从 plugins/ 目录加载或热重载所有用户自定义模块 (UserModule) 与插件 (UserPlugin)。
     /// 不会中断第 2 阶段已加载的官方本体模块。
     /// </summary>
-    public async Task LoadUserExtensionsAsync(CancellationToken ct = default)
+    public Task LoadUserExtensionsAsync(CancellationToken ct = default) =>
+        RunExclusiveAsync(LoadUserCoreAsync, ct);
+
+    private async Task LoadUserCoreAsync(CancellationToken ct)
     {
         await UnloadHandleListAsync(_userHandles, unregisterModules: true, ct).ConfigureAwait(false);
 
@@ -126,9 +134,10 @@ public sealed class PluginHostService : IPluginHostService
 
         _logger.Information("[Stage 3/3] 开始加载用户自定义模块与插件 (发现 {Count} 个) ...", userPackages.Count);
 
+        var packageIds = _builtInHandles.Select(h => h.PluginId).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var item in userPackages)
         {
-            var result = await LoadPackageAsync(item, disabledIds, ct).ConfigureAwait(false);
+            var result = await LoadPackageAsync(item, disabledIds, packageIds, ct).ConfigureAwait(false);
             newInfos.Add(result.Info);
             if (result.Handle is not null)
             {
@@ -178,7 +187,23 @@ public sealed class PluginHostService : IPluginHostService
         await LoadUserExtensionsAsync(ct).ConfigureAwait(false);
     }
 
-    public async Task ShutdownAsync(CancellationToken ct = default)
+    public Task ShutdownAsync(CancellationToken ct = default) =>
+        RunExclusiveAsync(ShutdownCoreAsync, ct);
+
+    private async Task RunExclusiveAsync(Func<CancellationToken, Task> operation, CancellationToken ct)
+    {
+        await _packageGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await operation(ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _packageGate.Release();
+        }
+    }
+
+    private async Task ShutdownCoreAsync(CancellationToken ct)
     {
         await UnloadHandleListAsync(_userHandles, unregisterModules: false, ct).ConfigureAwait(false);
         await UnloadHandleListAsync(_builtInHandles, unregisterModules: false, ct).ConfigureAwait(false);
@@ -253,7 +278,19 @@ public sealed class PluginHostService : IPluginHostService
                 continue;
             }
 
-            foreach (var dir in Directory.GetDirectories(root))
+            string[] directories;
+            try
+            {
+                directories = Directory.GetDirectories(root);
+                Array.Sort(directories, StringComparer.OrdinalIgnoreCase);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.Warning(ex, "无法读取插件目录 {Directory}", root);
+                continue;
+            }
+
+            foreach (var dir in directories)
             {
                 var manifestPath = Path.Combine(dir, "plugin.json");
                 if (!File.Exists(manifestPath))
@@ -269,6 +306,7 @@ public sealed class PluginHostService : IPluginHostService
                         throw new InvalidDataException("plugin.json 缺少必需字段 id 或 entryAssembly。");
                     }
 
+                    ValidateManifest(manifest, dir, root);
                     results.Add(new DiscoveredManifest(dir, manifestPath, manifest, null));
                 }
                 catch (Exception ex)
@@ -285,6 +323,7 @@ public sealed class PluginHostService : IPluginHostService
     private async Task<(PluginRuntimeInfo Info, LoadedHandle? Handle)> LoadPackageAsync(
         DiscoveredManifest discovered,
         HashSet<string> disabledIds,
+        HashSet<string> packageIds,
         CancellationToken ct)
     {
         if (discovered.Manifest is null)
@@ -315,6 +354,17 @@ public sealed class PluginHostService : IPluginHostService
                 Manifest = manifest,
                 DirectoryPath = discovered.Directory,
                 State = PluginLoadState.Disabled
+            }, null);
+        }
+
+        if (!packageIds.Add(manifest.Id))
+        {
+            return (new PluginRuntimeInfo
+            {
+                Manifest = manifest,
+                DirectoryPath = discovered.Directory,
+                State = PluginLoadState.Failed,
+                ErrorMessage = $"重复的扩展包 ID: {manifest.Id}"
             }, null);
         }
 
@@ -361,6 +411,10 @@ public sealed class PluginHostService : IPluginHostService
                 {
                     throw new InvalidOperationException($"无法实例化模块类型 {moduleType.FullName}。");
                 }
+                if (wsModule.Descriptor.IsCoreModule || _moduleManager.GetModule(wsModule.Descriptor.ModuleId) is not null)
+                {
+                    throw new InvalidOperationException($"模块 ID 已注册或属于宿主核心: {wsModule.Descriptor.ModuleId}");
+                }
                 _moduleManager.RegisterModule(wsModule);
                 registeredModuleId = wsModule.Descriptor.ModuleId;
             }
@@ -388,9 +442,9 @@ public sealed class PluginHostService : IPluginHostService
                 IWayfinderRegistry? trackingWayfinder = wayfinderRegistry is not null
                     ? new TrackingWayfinderRegistry(wayfinderRegistry, registeredSourceIds)
                     : null;
-                var trackingContributions = new TrackingZoneContributionRegistry(_zoneContributions);
+                var trackingContributions = new TrackingZoneContributionRegistry(_zoneContributions, manifest.Id);
 
-                var pluginDataDir = Path.Combine(_configService.DataDirectory, "plugins", SanitizeFileName(manifest.Id));
+                var pluginDataDir = Path.Combine(_configService.DataDirectory, "plugins", manifest.Id);
                 Directory.CreateDirectory(pluginDataDir);
 
                 var context = new PluginContext(
@@ -403,8 +457,8 @@ public sealed class PluginHostService : IPluginHostService
                     pluginDataDirectory: pluginDataDir,
                     hostVersion: AppMetadata.DisplayVersion);
 
-                await plugin.InitializeAsync(context, ct).ConfigureAwait(false);
                 pluginInstance = plugin;
+                await plugin.InitializeAsync(context, ct).ConfigureAwait(false);
                 zoneContributionCount = trackingContributions.Count;
             }
 
@@ -433,6 +487,14 @@ public sealed class PluginHostService : IPluginHostService
         }
         catch (Exception ex)
         {
+            if (pluginInstance is not null)
+            {
+                try { await pluginInstance.ShutdownAsync(CancellationToken.None).ConfigureAwait(false); }
+                catch (Exception cleanupError)
+                {
+                    _logger.Warning(cleanupError, "清理初始化失败的插件 {PluginId} 时发生异常", manifest.Id);
+                }
+            }
             var wayfinderRegistry = _services.GetService<IWayfinderRegistry>();
             if (wayfinderRegistry is not null)
             {
@@ -459,10 +521,27 @@ public sealed class PluginHostService : IPluginHostService
         }
     }
 
-    private static string SanitizeFileName(string value)
+    private void ValidateManifest(PluginManifest manifest, string directory, string root)
     {
-        var invalid = Path.GetInvalidFileNameChars();
-        return new string(value.Select(ch => invalid.Contains(ch) ? '_' : ch).ToArray());
+        static bool IsFileName(string value) =>
+            value == value.Trim() && !value.EndsWith('.') &&
+            value.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 &&
+            value.IndexOfAny(['/', '\\', ':']) < 0;
+
+        if (!IsFileName(manifest.Id) || !Enum.IsDefined(manifest.Tier))
+            throw new InvalidDataException("无效的插件 ID 或类型。");
+
+        if (manifest.Tier == PluginTier.BuiltInModule &&
+            !string.Equals(root, PrimaryPluginDirectory, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("本体模块必须位于主插件目录。");
+
+        if (!IsFileName(manifest.EntryAssembly) ||
+            !string.Equals(Path.GetExtension(manifest.EntryAssembly), ".dll", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("入口程序集必须为包内的 DLL 文件名。");
+
+        var entry = new FileInfo(Path.Combine(directory, manifest.EntryAssembly));
+        if (entry.Exists && (entry.Attributes & FileAttributes.ReparsePoint) != 0)
+            throw new InvalidDataException("入口程序集不能是链接。");
     }
 
     private sealed record DiscoveredManifest(
@@ -525,6 +604,10 @@ public sealed class PluginHostService : IPluginHostService
 
         public void RegisterSource(IWayfinderSource source)
         {
+            if (!_trackedIds.Contains(source.SourceId, StringComparer.OrdinalIgnoreCase) &&
+                _inner is IWayfinderService service &&
+                service.GetRegisteredSources().Any(s => string.Equals(s.SourceId, source.SourceId, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException($"指路源 ID 已注册: {source.SourceId}");
             _inner.RegisterSource(source);
             if (!_trackedIds.Contains(source.SourceId, StringComparer.OrdinalIgnoreCase))
             {
@@ -534,6 +617,7 @@ public sealed class PluginHostService : IPluginHostService
 
         public void UnregisterSource(string sourceId)
         {
+            if (!_trackedIds.Contains(sourceId, StringComparer.OrdinalIgnoreCase)) return;
             _inner.UnregisterSource(sourceId);
             _trackedIds.RemoveAll(id => string.Equals(id, sourceId, StringComparison.OrdinalIgnoreCase));
         }
@@ -544,18 +628,26 @@ public sealed class PluginHostService : IPluginHostService
         private readonly IZoneContributionRegistry _inner;
         public int Count { get; private set; }
 
-        public TrackingZoneContributionRegistry(IZoneContributionRegistry inner)
+        private readonly string _pluginId;
+
+        public TrackingZoneContributionRegistry(IZoneContributionRegistry inner, string pluginId)
         {
             _inner = inner;
+            _pluginId = pluginId;
         }
 
         public void RegisterContribution(ZoneContribution contribution)
         {
+            if (contribution.PluginId != _pluginId)
+                throw new InvalidOperationException("扩展卡片与插件 ID 不匹配。");
             _inner.RegisterContribution(contribution);
             Count++;
         }
 
-        public void UnregisterByPlugin(string pluginId) => _inner.UnregisterByPlugin(pluginId);
+        public void UnregisterByPlugin(string pluginId)
+        {
+            if (pluginId == _pluginId) _inner.UnregisterByPlugin(pluginId);
+        }
 
         public IReadOnlyList<ZoneContribution> GetContributions() => _inner.GetContributions();
     }

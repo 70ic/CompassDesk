@@ -27,7 +27,7 @@ public partial class App : Application
             {
                 MessageBox.Show(
                     Loc.F("common.unhandledException", args.Exception.Message),
-                    Loc.F("common.errorTitle", "CompassDesk α0.6"),
+                    Loc.F("common.errorTitle", "CompassDesk α0.7"),
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
             }
@@ -54,11 +54,26 @@ public partial class App : Application
                 return;
             }
 
-            ThemeManager.ApplyTheme(_host.ConfigService.Current.Theme, _host.ConfigService.Current.AccentHex, animate: false);
+            var config = _host.ConfigService.Current;
+            ThemeManager.ApplyTheme(config.Theme, config.AccentHex, animate: false);
 
             _mainViewModel = new MainViewModel(_host, Dispatcher);
             var window = new MainWindow { DataContext = _mainViewModel };
             MainWindow = window;
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            window.Closed += async (_, _) =>
+            {
+                try
+                {
+                    _mainViewModel.Dispose();
+                    _mainViewModel = null;
+                    await _host.DisposeAsync();
+                }
+                finally
+                {
+                    Shutdown();
+                }
+            };
             window.Show();
         }
         catch (Exception ex)
@@ -71,7 +86,7 @@ public partial class App : Application
                 return;
             }
 
-            MessageBox.Show(Loc.F("common.startupFailed", ex.Message), "CompassDesk α0.6", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(Loc.F("common.startupFailed", ex.Message), "CompassDesk α0.7", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
         }
     }
@@ -103,7 +118,7 @@ public partial class App : Application
         }
 
         host.HostLogger.Information(
-            "自检通过 (--smoke-test): CompassDesk α0.6 三阶段加载验证成功（本体 5 核心模块 + Stage 2 本体模块 {BuiltIn} + Stage 3 用户扩展 {User}，健康检查全绿，根目录无模块 DLL 泄露）。",
+            "自检通过 (--smoke-test): CompassDesk α0.7 三阶段加载验证成功（本体 5 核心模块 + Stage 2 本体模块 {BuiltIn} + Stage 3 用户扩展 {User}，健康检查全绿，根目录无模块 DLL 泄露）。",
             builtInLoaded, userLoaded);
         await host.DisposeAsync();
         Shutdown(0);

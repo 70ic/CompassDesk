@@ -37,7 +37,6 @@ public sealed class FocusModule : IWorkspaceModule
         if (_service is not null)
         {
             await _service.InitializeAsync(ct).ConfigureAwait(false);
-            _service.SelectPreset(context.Config.Current.ActiveFocusPresetId);
         }
     }
 

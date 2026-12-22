@@ -1,4 +1,4 @@
-﻿using CompassDesk.Contracts.Abstractions;
+using CompassDesk.Contracts.Abstractions;
 using CompassDesk.Contracts.Events;
 using CompassDesk.Contracts.Models;
 using CompassDesk.Contracts.Storage;
@@ -67,7 +67,8 @@ public sealed class FocusService : IFocusService, IWayfinderSource, IDisposable
         _logger = logger;
 
         var presets = GetPresets();
-        _activePreset = presets.FirstOrDefault(p => p.Id == configService.Current.ActiveFocusPresetId)?.Clone()
+        var activeId = configService.Current.ActiveFocusPresetId;
+        _activePreset = presets.FirstOrDefault(p => string.Equals(p.Id, activeId, StringComparison.OrdinalIgnoreCase))?.Clone()
                         ?? presets.First().Clone();
         _totalDuration = TimeSpan.FromMinutes(Math.Max(1, _activePreset.FocusMinutes));
         _remaining = _totalDuration;
@@ -80,12 +81,13 @@ public sealed class FocusService : IFocusService, IWayfinderSource, IDisposable
             var loaded = await JsonFileStore.LoadAsync<List<FocusSessionRecord>>(_historyPath, ct).ConfigureAwait(false);
             lock (_lock)
             {
+                loaded?.RemoveAll(item => item is null);
                 _history = loaded ?? new List<FocusSessionRecord>();
             }
             _logger.Information("已加载 {Count} 条历史专注记录，今日累计专注 {Minutes} 分钟。",
                 _history.Count, GetTodayTotalMinutes());
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             _logger.Error(ex, "读取专注历史记录失败: {Path}", _historyPath);
             lock (_lock)

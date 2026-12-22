@@ -131,7 +131,6 @@ public sealed class DiagnosticsViewModel : ObservableObject
         });
 
         RebuildFilterOptions();
-        RefreshLogs();
     }
 
     public void RefreshLanguage()

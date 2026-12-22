@@ -13,6 +13,34 @@ namespace CompassDesk.Tests;
 public sealed class ModuleManagerTests
 {
     [Fact]
+    public async Task Config_WithMissingListsAndDuplicateModuleIds_StillBoots()
+    {
+        using var tmp = new TempDir();
+        var data = """
+            {
+                "ModulePreferences":[null,{"ModuleId":"mod.a","Order":42},{"ModuleId":"MOD.A","Order":5}],
+                "DisabledPluginIds":null, "ExtraPluginDirectories":null,
+                "FocusPresets":[null],
+                "WayfinderRoots":[null,{"IncludeExtensions":null,"ExcludeDirectories":null}]
+            }
+            """;
+        await File.WriteAllTextAsync(Path.Combine(tmp.Path, "config.json"), data);
+        using var diag = new DiagnosticsService(Path.Combine(tmp.Path, "logs"), setAsGlobalLogger: false);
+        var logger = Serilog.Log.Logger;
+        var bus = new InProcessEventBus(logger);
+        var cfg = new WorkspaceConfigService(tmp.Path, bus, logger);
+        await cfg.LoadAsync();
+        var manager = new ModuleManager(tmp.Path, diag.LogDirectory, new ServiceRegistry(logger), cfg, bus, diag);
+        manager.RegisterModule(new ProbeModule("mod.a", Array.Empty<string>(), new List<string>()));
+        await manager.BootAllAsync();
+        Assert.True(manager.IsModuleRunning("mod.a"));
+        Assert.Equal(42, Assert.Single(manager.GetAllModules()).Order);
+        Assert.NotEmpty(cfg.Current.FocusPresets);
+        Assert.Contains("node_modules", Assert.Single(cfg.Current.WayfinderRoots).ExcludeDirectories);
+        await manager.ShutdownAllAsync();
+    }
+
+    [Fact]
     public async Task BootAll_RespectsTopologicalOrder_AndShutdownsInReverse()
     {
         using var tmp = new TempDir();
@@ -102,6 +130,12 @@ public sealed class ModuleManagerTests
         var health = await manager.CheckAllHealthAsync();
         Assert.All(health, h => Assert.Equal(HealthStatus.Healthy, h.Status));
 
+        var reminder = await reminders.AddAsync("动态提醒", "", DateTimeOffset.Now.AddDays(1));
+        var hit = Assert.Single(wayfinder.Search("动态提醒", WayfinderEntryKind.Reminder));
+        Assert.Equal("reminder:" + reminder.Id, hit.Id);
+        await reminders.ToggleCompleteAsync(reminder.Id);
+        Assert.Empty(wayfinder.Search("动态提醒", WayfinderEntryKind.Reminder));
+
         // 热停用 RemindersModule
         var stopRes = await manager.StopAndDisableModuleAsync("module.reminders");
         Assert.True(stopRes.Success);
@@ -115,6 +149,35 @@ public sealed class ModuleManagerTests
         Assert.Contains(wayfinder.GetRegisteredSources(), s => s.SourceId == "module.reminders");
 
         await manager.ShutdownAllAsync();
+    }
+
+    [Fact]
+    public async Task StartingWayfinderLater_RegistersRunningReminderSource()
+    {
+        using var tmp = new TempDir();
+        var logger = Serilog.Log.Logger;
+        var bus = new InProcessEventBus(logger);
+        var cfg = new WorkspaceConfigService(tmp.Path, bus, logger);
+        await cfg.UpdateAsync(c => c.ModulePreferences.Single(p => p.ModuleId == "module.wayfinder").Enabled = false);
+        using var diag = new DiagnosticsService(Path.Combine(tmp.Path, "logs"), setAsGlobalLogger: false);
+        var services = new ServiceRegistry(logger);
+        var manager = new ModuleManager(tmp.Path, diag.LogDirectory, services, cfg, bus, diag);
+        manager.RegisterModule(new WayfinderModule());
+        manager.RegisterModule(new RemindersModule());
+        await manager.BootAllAsync();
+        try
+        {
+            Assert.False(manager.IsModuleRunning("module.wayfinder"));
+            var reminders = services.GetRequiredService<IReminderService>();
+            await reminders.AddAsync("延迟启用", "", DateTimeOffset.Now.AddDays(1));
+            Assert.True((await manager.EnableAndStartModuleAsync("module.wayfinder")).Success);
+            var wayfinder = services.GetRequiredService<IWayfinderService>();
+            Assert.Single(wayfinder.Search("延迟启用", WayfinderEntryKind.Reminder));
+        }
+        finally
+        {
+            await manager.ShutdownAllAsync();
+        }
     }
 
     private sealed class ProbeModule : IWorkspaceModule

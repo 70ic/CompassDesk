@@ -1,4 +1,4 @@
-﻿using CompassDesk.Contracts.Abstractions;
+using CompassDesk.Contracts.Abstractions;
 using CompassDesk.Contracts.Models;
 using Serilog;
 
@@ -8,7 +8,12 @@ public sealed class StartMenuAppSource : IWayfinderSource
 {
     private readonly ILogger _logger;
     private readonly object _lock = new();
-    private List<WayfinderEntry> _cached = new();
+    private IReadOnlyList<WayfinderEntry> _cached = Array.Empty<WayfinderEntry>();
+    private static readonly EnumerationOptions ScanOptions = new()
+    {
+        AttributesToSkip = FileAttributes.System | FileAttributes.ReparsePoint,
+        IgnoreInaccessible = true
+    };
 
     public string SourceId => "builtin.apps";
     public string DisplayName => "开始菜单应用索引";
@@ -40,7 +45,7 @@ public sealed class StartMenuAppSource : IWayfinderSource
 
         lock (_lock)
         {
-            _cached = results;
+            _cached = results.AsReadOnly();
         }
         _logger.Debug("已扫描开始菜单应用快捷方式: {Count} 个", results.Count);
     }
@@ -49,7 +54,7 @@ public sealed class StartMenuAppSource : IWayfinderSource
     {
         lock (_lock)
         {
-            return Task.FromResult<IReadOnlyList<WayfinderEntry>>(_cached.ToList());
+            return Task.FromResult(_cached);
         }
     }
 
@@ -68,13 +73,15 @@ public sealed class StartMenuAppSource : IWayfinderSource
             var dir = stack.Pop();
             try
             {
-                foreach (var sub in Directory.EnumerateDirectories(dir))
+                foreach (var sub in Directory.EnumerateDirectories(dir, "*", ScanOptions))
                 {
+                    ct.ThrowIfCancellationRequested();
                     stack.Push(sub);
                 }
 
-                foreach (var file in Directory.EnumerateFiles(dir, "*.lnk"))
+                foreach (var file in Directory.EnumerateFiles(dir, "*.lnk", ScanOptions))
                 {
+                    ct.ThrowIfCancellationRequested();
                     if (results.Count >= 40) break;
 
                     var name = Path.GetFileNameWithoutExtension(file);

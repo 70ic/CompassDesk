@@ -53,6 +53,8 @@ public sealed class WorkspaceConfigService : IWorkspaceConfigService
                 return;
             }
 
+            loaded.ModulePreferences ??= new();
+            loaded.ZonePreferences?.RemoveAll(z => string.IsNullOrWhiteSpace(z?.ZoneId));
             var migrated = MigrateFromLegacyIfNeeded(loaded);
             EnsureRequiredDefaults(loaded);
             lock (_lock)
@@ -69,7 +71,7 @@ public sealed class WorkspaceConfigService : IWorkspaceConfigService
             _logger.Information("已加载工作区配置: 主题={Theme} 日志级别={Level} 模块偏好数={Modules} 索引目录数={Roots}",
                 loaded.Theme, loaded.MinimumLogLevel, loaded.ModulePreferences.Count, loaded.WayfinderRoots.Count);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             _logger.Error(ex, "读取配置文件 {Path} 失败，将回退至默认配置。", _configPath);
             lock (_lock)
@@ -153,7 +155,7 @@ public sealed class WorkspaceConfigService : IWorkspaceConfigService
             .ToList();
         cfg.ZonePreferences = null;
 
-        if (cfg.DefaultModuleId.StartsWith("zone.", StringComparison.OrdinalIgnoreCase))
+        if (cfg.DefaultModuleId?.StartsWith("zone.", StringComparison.OrdinalIgnoreCase) == true)
         {
             cfg.DefaultModuleId = "module." + cfg.DefaultModuleId["zone.".Length..];
         }
@@ -209,6 +211,23 @@ public sealed class WorkspaceConfigService : IWorkspaceConfigService
 
     private static void EnsureRequiredDefaults(WorkspaceConfig cfg)
     {
+        cfg.DisabledPluginIds ??= new();
+        cfg.ExtraPluginDirectories ??= new();
+        cfg.ModulePreferences ??= new();
+        cfg.FocusPresets ??= new();
+        cfg.WayfinderRoots ??= new();
+        cfg.FocusPresets.RemoveAll(p => string.IsNullOrWhiteSpace(p?.Id));
+        cfg.WayfinderRoots.RemoveAll(r => r is null);
+        foreach (var root in cfg.WayfinderRoots)
+        {
+            root.IncludeExtensions ??= new();
+            root.ExcludeDirectories ??= new WayfinderIndexRoot().ExcludeDirectories;
+        }
+
+        // 模块按 ID 忽略大小写查找；重复偏好只保留第一条。
+        var moduleIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        cfg.ModulePreferences.RemoveAll(m => string.IsNullOrWhiteSpace(m?.ModuleId) || !moduleIds.Add(m.ModuleId));
+
         if (cfg.ReminderCheckIntervalSeconds < 1)
         {
             cfg.ReminderCheckIntervalSeconds = 5;
@@ -227,7 +246,7 @@ public sealed class WorkspaceConfigService : IWorkspaceConfigService
 
         foreach (var def in CreateDefaultModulePreferences())
         {
-            if (cfg.ModulePreferences.All(m => !string.Equals(m.ModuleId, def.ModuleId, StringComparison.OrdinalIgnoreCase)))
+            if (moduleIds.Add(def.ModuleId))
             {
                 cfg.ModulePreferences.Add(def);
             }

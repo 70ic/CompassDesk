@@ -7,7 +7,7 @@
     <AssemblyName>CompassDesk.App</AssemblyName>
     <ApplicationIcon>Assets\CompassDesk.ico</ApplicationIcon>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <Description>CompassDesk α0.6 模块化桌面工作台本体（本体模块与用户模块均从 plugins/ 动态加载）</Description>
+    <Description>CompassDesk α0.7 模块化桌面工作台本体（本体模块与用户模块均从 plugins/ 动态加载）</Description>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <DebugType>none</DebugType>
@@ -52,8 +52,7 @@
       <!-- 确保外部插件可直接引用并与宿主共享同一 ALC -->
       <_SharedPluginFiles Include="@(ResolvedFileToPublish)"
                           Condition="$([System.IO.Path]::GetFileName('%(Identity)')) == 'CompassDesk.Contracts.dll'
-                                  or $([System.IO.Path]::GetFileName('%(Identity)')) == 'Serilog.dll'
-                                  or $([System.String]::Copy($([System.IO.Path]::GetFileName('%(Identity)'))).StartsWith('Serilog.'))" />
+                                  or $([System.IO.Path]::GetFileName('%(Identity)')) == 'Serilog.dll'" />
 
       <ResolvedFileToPublish Remove="@(_SharedPluginFiles)" />
       <_SharedPluginFiles>

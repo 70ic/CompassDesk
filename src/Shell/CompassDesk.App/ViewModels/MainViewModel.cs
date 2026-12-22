@@ -26,11 +26,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private string _cpuMonitorText = "CPU 0%";
     private string _memoryMonitorText = Loc.F("sysmon.mem", 0);
     private string _gpuMonitorText = Loc.T("sysmon.gpuUnavailable");
+    private bool _windowMinimized;
     private bool _isCleaningMemory;
     private DateTimeOffset _memoryFeedbackUntil = DateTimeOffset.MinValue;
     private bool _isFocusModuleRunning;
     private bool _isWayfinderModuleRunning;
 
+    private readonly Queue<ReminderItem> _alerts = new();
     private ReminderItem? _activeAlertReminder;
     private bool _hasAlertBanner;
     private int _suppressedAlertCount;
@@ -51,7 +53,15 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public SettingsViewModel SettingsVm { get; }
 
     public NavZoneItem? SelectedNavZone { get => _selectedNavZone; set => SetProperty(ref _selectedNavZone, value); }
-    public object? CurrentZoneViewModel { get => _currentZoneViewModel; set => SetProperty(ref _currentZoneViewModel, value); }
+    public object? CurrentZoneViewModel
+    {
+        get => _currentZoneViewModel;
+        set
+        {
+            if (SetProperty(ref _currentZoneViewModel, value))
+                UpdateMonitorState();
+        }
+    }
     public string QuickSearchText { get => _quickSearchText; set => SetProperty(ref _quickSearchText, value); }
     public string FocusPillText { get => _focusPillText; set => SetProperty(ref _focusPillText, value); }
     public string CpuMonitorText { get => _cpuMonitorText; set => SetProperty(ref _cpuMonitorText, value); }
@@ -124,29 +134,23 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         AlertSnoozeCommand = new AsyncRelayCommand(async () =>
         {
-            if (ActiveAlertReminder is not null && _host.ReminderService is not null)
+            if (ActiveAlertReminder is { } alert && _host.ReminderService is { } service)
             {
-                await _host.ReminderService.SnoozeAsync(ActiveAlertReminder.Id, TimeSpan.FromMinutes(10));
+                await service.SnoozeAsync(alert.Id, TimeSpan.FromMinutes(10));
+                if (ActiveAlertReminder == alert) DismissAlert();
             }
-            HasAlertBanner = false;
-            ActiveAlertReminder = null;
         });
 
         AlertCompleteCommand = new AsyncRelayCommand(async () =>
         {
-            if (ActiveAlertReminder is not null && _host.ReminderService is not null)
+            if (ActiveAlertReminder is { } alert && _host.ReminderService is { } service)
             {
-                await _host.ReminderService.ToggleCompleteAsync(ActiveAlertReminder.Id);
+                await service.ToggleCompleteAsync(alert.Id);
+                if (ActiveAlertReminder == alert) DismissAlert();
             }
-            HasAlertBanner = false;
-            ActiveAlertReminder = null;
         });
 
-        AlertDismissCommand = new RelayCommand(() =>
-        {
-            HasAlertBanner = false;
-            ActiveAlertReminder = null;
-        });
+        AlertDismissCommand = new RelayCommand(DismissAlert);
 
         _systemMonitor = new SystemMonitorService(_host.Diagnostics.CreateZoneLogger("SystemMonitor"));
         _systemMonitor.MetricsUpdated += OnSystemMetricsUpdated;
@@ -189,7 +193,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         SyncModuleCapabilities();
         RebuildNavigation();
         NavigateToModule(host.ConfigService.Current.DefaultModuleId);
-        UpdateStatusBar();
         if (host.FocusService is not null)
         {
             UpdateFocusPill(host.FocusService.CurrentSnapshot);
@@ -200,43 +203,68 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         _viewRegistry.Register("module.overview", () => OverviewVm, _ => OverviewVm.Refresh());
         _viewRegistry.Register("module.reminders", () => RemindersVm, _ => RemindersVm.Refresh());
-        _viewRegistry.Register("module.focus", () => FocusVm, _ => FocusVm.LoadLists());
-        _viewRegistry.Register("module.wayfinder", () => WayfinderVm, _ => { WayfinderVm.RefreshSideLists(); WayfinderVm.ExecuteSearch(); });
+        _viewRegistry.Register("module.focus", () => FocusVm, _ => FocusVm.Activate());
+        _viewRegistry.Register("module.wayfinder", () => WayfinderVm, _ => WayfinderVm.Activate());
         _viewRegistry.Register("module.plugins", () => PluginsVm, _ => PluginsVm.Refresh());
         _viewRegistry.Register("module.modules", () => ModulesVm, _ => ModulesVm.Refresh());
         _viewRegistry.Register("module.diagnostics", () => DiagnosticsVm, _ => DiagnosticsVm.RefreshLogs());
         _viewRegistry.Register("module.settings", () => SettingsVm, _ => { SettingsVm.RefreshZones(); SettingsVm.RefreshPlugins(); });
     }
 
+    private void DismissAlert()
+    {
+        _alerts.TryDequeue(out _);
+        UpdateAlertBanner();
+    }
+
+    private void OnAlertQueued() => OnUi(() =>
+    {
+        while (_host.PendingAlerts.TryDequeue(out var evt))
+        {
+            if (evt.SuppressedByFocus) SuppressedAlertCount++;
+            else _alerts.Enqueue(evt.Reminder);
+        }
+        UpdateAlertBanner();
+    });
+
+    private void UpdateAlertBanner()
+    {
+        ActiveAlertReminder = _alerts.TryPeek(out var next) ? next : null;
+        HasAlertBanner = ActiveAlertReminder is not null;
+    }
+
+    private void RemoveObsoleteAlerts()
+    {
+        if (_alerts.Count == 0 || _host.ReminderService is not { } reminders) return;
+        var due = reminders.GetAll()
+            .Where(r => !r.IsCompleted && (r.SnoozedUntil ?? r.DueAt) <= r.LastTriggeredAt)
+            .Select(r => (r.Id, r.LastTriggeredAt)).ToHashSet();
+        for (int i = _alerts.Count; i > 0; i--)
+        {
+            var alert = _alerts.Dequeue();
+            if (due.Contains((alert.Id, alert.LastTriggeredAt))) _alerts.Enqueue(alert);
+        }
+        UpdateAlertBanner();
+    }
+
     private void WireEvents()
     {
         _subscriptions.Add(_host.EventBus.Subscribe<RemindersChangedEvent>(_ => OnUi(() =>
         {
-            RemindersVm.Refresh();
-            FocusVm.RefreshReminders();
-            OverviewVm.Refresh();
-            UpdateStatusBar();
+            RemoveObsoleteAlerts();
+            if (CurrentZoneViewModel == RemindersVm) RemindersVm.Refresh();
+            if (CurrentZoneViewModel == FocusVm) FocusVm.RefreshReminders();
+            if (CurrentZoneViewModel == OverviewVm) OverviewVm.RefreshReminders();
         })));
 
-        _subscriptions.Add(_host.EventBus.Subscribe<ReminderTriggeredEvent>(evt => OnUi(() =>
-        {
-            if (evt.SuppressedByFocus)
-            {
-                SuppressedAlertCount++;
-            }
-            else
-            {
-                ActiveAlertReminder = evt.Reminder;
-                HasAlertBanner = true;
-            }
-            UpdateStatusBar();
-        })));
+        _host.AlertQueued += OnAlertQueued;
+        OnAlertQueued();
 
         _subscriptions.Add(_host.EventBus.Subscribe<FocusStateChangedEvent>(evt => OnUi(() =>
         {
             FocusVm.ApplySnapshot(evt.Snapshot);
             UpdateFocusPill(evt.Snapshot);
-            OverviewVm.Refresh();
+            if (CurrentZoneViewModel == OverviewVm) OverviewVm.ApplyFocusSnapshot(evt.Snapshot);
             if (evt.Snapshot.Phase is FocusPhase.Idle or FocusPhase.ShortBreak or FocusPhase.LongBreak)
             {
                 SuppressedAlertCount = 0;
@@ -245,40 +273,49 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         _subscriptions.Add(_host.EventBus.Subscribe<FocusSessionCompletedEvent>(_ => OnUi(() =>
         {
-            FocusVm.RefreshHistory();
-            OverviewVm.Refresh();
+            if (CurrentZoneViewModel == FocusVm) FocusVm.RefreshHistory();
+            if (CurrentZoneViewModel == OverviewVm)
+                OverviewVm.TodayFocusMinutes = _host.FocusService?.GetTodayTotalMinutes() ?? 0;
         })));
 
         _subscriptions.Add(_host.EventBus.Subscribe<WayfinderIndexUpdatedEvent>(evt => OnUi(() =>
         {
             WayfinderVm.UpdateIndexStatus(evt.Status);
-            WayfinderVm.ExecuteSearch();
-            OverviewVm.Refresh();
-            UpdateStatusBar();
+            if (!evt.Status.IsIndexing)
+            {
+                if (CurrentZoneViewModel == WayfinderVm) WayfinderVm.ExecuteSearch();
+                if (CurrentZoneViewModel == OverviewVm) OverviewVm.RefreshWayfinder();
+            }
         })));
 
         _subscriptions.Add(_host.EventBus.Subscribe<PluginsReloadedEvent>(_ => OnUi(() =>
         {
-            PluginsVm.Refresh();
-            SettingsVm.RefreshPlugins();
-            OverviewVm.Refresh();
-            UpdateStatusBar();
+            if (CurrentZoneViewModel == PluginsVm) PluginsVm.Refresh();
+            if (CurrentZoneViewModel == SettingsVm) SettingsVm.RefreshPlugins();
+            if (CurrentZoneViewModel == OverviewVm) OverviewVm.RefreshPlugins();
         })));
 
         _subscriptions.Add(_host.EventBus.Subscribe<ModuleStateChangedEvent>(evt => OnUi(() =>
         {
+            if (evt.ModuleId == "module.reminders" && evt.CurrentState == ModuleLifecycleState.Disabled)
+            {
+                _alerts.Clear();
+                UpdateAlertBanner();
+            }
+            var wasSelected = string.Equals(SelectedNavZone?.ZoneId, evt.ModuleId, StringComparison.OrdinalIgnoreCase);
             SyncModuleCapabilities();
             RebuildNavigation();
-            ModulesVm.Refresh();
-            SettingsVm.RefreshZones();
-            SettingsVm.RefreshPlugins();
-            PluginsVm.Refresh();
-            OverviewVm.Refresh();
-            UpdateStatusBar();
+            if (CurrentZoneViewModel == ModulesVm) ModulesVm.Refresh();
+            if (CurrentZoneViewModel == SettingsVm)
+            {
+                SettingsVm.RefreshZones();
+                SettingsVm.RefreshPlugins();
+            }
+            if (CurrentZoneViewModel == PluginsVm) PluginsVm.Refresh();
+            if (CurrentZoneViewModel == OverviewVm) OverviewVm.Refresh();
+            if (CurrentZoneViewModel == FocusVm && evt.ModuleId == "module.reminders") FocusVm.RefreshReminders();
 
-            if (evt.CurrentState != ModuleLifecycleState.Running &&
-                SelectedNavZone is not null &&
-                string.Equals(SelectedNavZone.ZoneId, evt.ModuleId, StringComparison.OrdinalIgnoreCase))
+            if (evt.CurrentState != ModuleLifecycleState.Running && wasSelected)
             {
                 NavigateToModule("module.overview");
             }
@@ -291,7 +328,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             SettingsVm.RefreshZones();
         })));
 
-        _subscriptions.Add(_host.EventBus.Subscribe<ConfigChangedEvent>(_ => OnUi(UpdateStatusBar)));
+        _subscriptions.Add(_host.EventBus.Subscribe<ConfigChangedEvent>(_ => OnUi(OverviewVm.RefreshLogLevel)));
 
         _subscriptions.Add(_host.EventBus.Subscribe<LanguageChangedEvent>(_ => OnUi(OnLanguageChanged)));
 
@@ -303,7 +340,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         RebuildNavigation();
         OverviewVm.Refresh();
         RemindersVm.RefreshLanguage();
-        FocusVm.RefreshLanguage();
+        if (CurrentZoneViewModel == FocusVm) FocusVm.Activate();
+        if (IsWayfinderModuleRunning && _host.WayfinderService is { } wayfinder)
+            _ = wayfinder.RefreshSnapshotFromSourcesAsync();
         WayfinderVm.RefreshLanguage();
         PluginsVm.Refresh();
         ModulesVm.RefreshLanguage();
@@ -349,7 +388,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private void OnLogReceivedFromSerilog(LogEntry entry)
     {
-        OnUi(() => DiagnosticsVm.OnLogReceived(entry));
+        if (CurrentZoneViewModel != DiagnosticsVm) return;
+        OnUi(() =>
+        {
+            if (CurrentZoneViewModel == DiagnosticsVm) DiagnosticsVm.OnLogReceived(entry);
+        });
     }
 
     private void SyncModuleCapabilities()
@@ -398,19 +441,15 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private void UpdateFocusPill(FocusSnapshot snap)
     {
+        var remaining = FocusViewModel.FormatRemaining(snap.Remaining);
         FocusPillText = snap.Phase switch
         {
-            FocusPhase.Focusing => Loc.F("main.focusPill.focusing", $"{snap.Remaining:mm\\:ss}"),
-            FocusPhase.Paused => Loc.F("main.focusPill.paused", $"{snap.Remaining:mm\\:ss}"),
-            FocusPhase.ShortBreak => Loc.F("main.focusPill.shortBreak", $"{snap.Remaining:mm\\:ss}"),
-            FocusPhase.LongBreak => Loc.F("main.focusPill.longBreak", $"{snap.Remaining:mm\\:ss}"),
+            FocusPhase.Focusing => Loc.F("main.focusPill.focusing", remaining),
+            FocusPhase.Paused => Loc.F("main.focusPill.paused", remaining),
+            FocusPhase.ShortBreak => Loc.F("main.focusPill.shortBreak", remaining),
+            FocusPhase.LongBreak => Loc.F("main.focusPill.longBreak", remaining),
             _ => Loc.T("main.focusPill.idle")
         };
-    }
-
-    private void UpdateStatusBar()
-    {
-        OverviewVm.Refresh();
     }
 
     private void OnUi(Action action)
@@ -430,8 +469,17 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    public void SetWindowMinimized(bool minimized)
+    {
+        _windowMinimized = minimized;
+        UpdateMonitorState();
+    }
+
+    private void UpdateMonitorState() => _systemMonitor.SetPaused(_windowMinimized || CurrentZoneViewModel != OverviewVm);
+
     public void Dispose()
     {
+        _host.AlertQueued -= OnAlertQueued;
         _systemMonitor.MetricsUpdated -= OnSystemMetricsUpdated;
         _systemMonitor.Dispose();
         _host.Diagnostics.LogReceived -= OnLogReceivedFromSerilog;

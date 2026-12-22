@@ -27,45 +27,22 @@ if ([string]::IsNullOrWhiteSpace($OutputDir)) {
     $OutputDir = Join-Path (Split-Path -Parent $root) "compassdesk compiled"
 }
 
-Write-Host "[CompassDesk α0.6] 精简便携版发布 -> $OutputDir" -ForegroundColor Cyan
-
-# 若正在运行则先退出，避免文件锁
-$running = Get-Process -Name "CompassDesk.App" -ErrorAction SilentlyContinue
-if ($running) {
-    Write-Host "  -> 停止正在运行的 CompassDesk.App 进程 ..." -ForegroundColor Yellow
-    $running | Stop-Process -Force
-    Start-Sleep -Milliseconds 400
+$OutputDir = [IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDir))
+if ($OutputDir -eq [IO.Path]::GetPathRoot($OutputDir)) { throw "请指定独立的输出目录。" }
+$OutputDir = $OutputDir.TrimEnd('\', '/')
+$exePath = Join-Path $OutputDir "CompassDesk.App.exe"
+if (Get-Process -Name "CompassDesk.App" -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exePath }) {
+    throw "请先关闭正在运行的 $exePath"
 }
 
-# 保留现有 data\ 用户数据
-$dataDir = Join-Path $OutputDir "data"
-$backupDir = Join-Path $env:TEMP ("compassdesk-data-backup-" + [guid]::NewGuid().ToString("N"))
-$hadData = Test-Path $dataDir
-if ($hadData) {
-    Write-Host "  -> 备份现有 data\ 用户数据 ..." -ForegroundColor Gray
-    Copy-Item -Path $dataDir -Destination $backupDir -Recurse -Force
-}
-
+# 在同一卷中暂存，构建失败时不改动旧版本。主项目已引用并部署所有动态包。
+[IO.Directory]::CreateDirectory($OutputDir) | Out-Null
+$workDir = Join-Path $OutputDir (".compassdesk-publish-" + [guid]::NewGuid().ToString("N"))
+$stageDir = Join-Path $workDir "stage"
+$backupDir = Join-Path $workDir "backup"
+[IO.Directory]::CreateDirectory($backupDir) | Out-Null
+$keepBackup = $false
 try {
-    # 仅编译运行时所需的 4 个动态模块/插件（不编译测试项目、不输出 Release PDB）
-    $pluginProjects = @(
-        "src\Modules\CompassDesk.Module.Wayfinder\CompassDesk.Module.Wayfinder.csproj",
-        "src\Modules\CompassDesk.Module.Reminders\CompassDesk.Module.Reminders.csproj",
-        "src\Modules\CompassDesk.Module.Focus\CompassDesk.Module.Focus.csproj",
-        "plugins\CompassDesk.Plugin.QuickGuide\CompassDesk.Plugin.QuickGuide.csproj"
-    )
-    foreach ($proj in $pluginProjects) {
-        $fullProj = Join-Path $root $proj
-        Write-Host "  -> 编译动态模块/插件: $proj" -ForegroundColor Gray
-        & $dotnet build $fullProj -c $Configuration -p:DebugType=none -p:DebugSymbols=false
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    }
-
-    if (Test-Path $OutputDir) {
-        Remove-Item -Path $OutputDir -Recurse -Force
-    }
-    New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
-
     $appProj = Join-Path $root "src\Shell\CompassDesk.App\CompassDesk.App.csproj"
     Write-Host "  -> 执行精简压缩单文件自包含发布 (win-x64) ..." -ForegroundColor Cyan
     & $dotnet publish $appProj `
@@ -82,61 +59,91 @@ try {
         -p:DebugSymbols=false `
         -p:SlimPublish=true `
         -p:PublishReadyToRun=false `
-        -o $OutputDir
+        -o $stageDir
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-    # 清理根目录意外残留（模块 DLL 仅在 plugins\ 中，Release 不保留 PDB）
-    Get-ChildItem $OutputDir -File | Where-Object {
-        $_.Name -like "CompassDesk.Module.*" -or
-        $_.Name -like "CompassDesk.Plugin.*" -or
-        $_.Extension -eq ".pdb"
-    } | Remove-Item -Force
-
-    if ($Configuration -eq "Release") {
-        Get-ChildItem (Join-Path $OutputDir "plugins") -Recurse -File -Filter "*.pdb" -ErrorAction SilentlyContinue | Remove-Item -Force
+    $required = @(
+        "CompassDesk.App.exe",
+        "CompassDesk.Contracts.dll",
+        "Serilog.dll",
+        "tutorial.html",
+        "translate\zh-CN.json",
+        "translate\en-US.json",
+        "plugins\CompassDesk.Module.Wayfinder\CompassDesk.Module.Wayfinder.dll",
+        "plugins\CompassDesk.Module.Wayfinder\plugin.json",
+        "plugins\CompassDesk.Module.Reminders\CompassDesk.Module.Reminders.dll",
+        "plugins\CompassDesk.Module.Reminders\plugin.json",
+        "plugins\CompassDesk.Module.Focus\CompassDesk.Module.Focus.dll",
+        "plugins\CompassDesk.Module.Focus\plugin.json",
+        "plugins\QuickGuide\CompassDesk.Plugin.QuickGuide.dll",
+        "plugins\QuickGuide\plugin.json"
+    )
+    foreach ($rel in $required) {
+        if (-not [IO.File]::Exists((Join-Path $stageDir $rel))) {
+            throw "发布完整性校验失败，缺少文件: $rel"
+        }
     }
+    $files = @(Get-ChildItem -LiteralPath $stageDir -Recurse -File)
+    $changed = New-Object 'System.Collections.Generic.Stack[string]'
+    try {
+        [IO.Directory]::CreateDirectory((Join-Path $OutputDir "data")) | Out-Null
+        foreach ($file in $files) {
+            $rel = $file.FullName.Substring($stageDir.Length + 1)
+            if ($rel -like 'data\*') { throw "发布包中不应包含 data 文件。" }
+            $dest = Join-Path $OutputDir $rel
+            $backup = Join-Path $backupDir $rel
+            $parent = [IO.Path]::GetDirectoryName($dest)
+            for ($dir = $parent; $dir -and $dir -ne $OutputDir; $dir = [IO.Path]::GetDirectoryName($dir)) {
+                if ([IO.Directory]::Exists($dir) -and ([IO.File]::GetAttributes($dir) -band [IO.FileAttributes]::ReparsePoint)) {
+                    throw "目标子目录是链接: $dir"
+                }
+            }
+            [IO.Directory]::CreateDirectory($parent) | Out-Null
+            if ([IO.File]::Exists($dest)) {
+                [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($backup)) | Out-Null
+                [IO.File]::Replace($file.FullName, $dest, $backup)
+            } else {
+                [IO.File]::Move($file.FullName, $dest)
+            }
+            $changed.Push($rel)
+        }
 
-    # 拷贝 tutorial.html 与 translate\
-    Copy-Item (Join-Path $root "docs\tutorial.html") (Join-Path $OutputDir "tutorial.html") -Force
-    $translateOut = Join-Path $OutputDir "translate"
-    New-Item -ItemType Directory -Force -Path $translateOut | Out-Null
-    Copy-Item (Join-Path $root "translate\*.json") $translateOut -Force
+        # 仅移走与本机本次构建一致、已打包到 EXE 中的旧版日志组件。
+        $bin = Join-Path $root "src\Shell\CompassDesk.App\bin\$Configuration\net8.0-windows\win-x64"
+        foreach ($rel in @("Serilog.Sinks.Debug.dll", "Serilog.Sinks.File.dll", "Serilog.Formatting.Compact.dll", "Serilog.Enrichers.Thread.dll")) {
+            $dest = Join-Path $OutputDir $rel
+            $known = Join-Path $bin $rel
+            if ($files.Name -notcontains $rel -and [IO.File]::Exists($dest) -and [IO.File]::Exists($known) -and
+                -not [IO.File]::Exists((Join-Path $backupDir $rel)) -and
+                (Get-FileHash -LiteralPath $dest).Hash -eq (Get-FileHash -LiteralPath $known).Hash) {
+                [IO.File]::Move($dest, (Join-Path $backupDir $rel))
+                $changed.Push($rel)
+            }
+        }
+    }
+    catch {
+        $keepBackup = $true
+        while ($changed.Count) {
+            $rel = $changed.Pop()
+            $backup = Join-Path $backupDir $rel
+            $dest = Join-Path $OutputDir $rel
+            if ([IO.File]::Exists($backup)) {
+                [IO.File]::Copy($backup, $dest, $true)
+            } else {
+                [IO.File]::Delete($dest)
+            }
+        }
+        $keepBackup = $false
+        throw
+    }
+    $totalMB = [math]::Round((($files | Measure-Object Length -Sum).Sum / 1MB), 2)
+    Write-Host "[CompassDesk α0.7] 发布成功: $OutputDir ($($files.Count) 个程序文件, $totalMB MiB)" -ForegroundColor Green
 }
 finally {
-    if ($hadData -and (Test-Path $backupDir)) {
-        Write-Host "  -> 恢复 data\ 用户数据 ..." -ForegroundColor Gray
-        if (Test-Path $dataDir) { Remove-Item -Path $dataDir -Recurse -Force }
-        Copy-Item -Path $backupDir -Destination $dataDir -Recurse -Force
-        Remove-Item -Path $backupDir -Recurse -Force
-    } else {
-        New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
+    if ($keepBackup) {
+        Write-Warning "请保留回滚文件: $backupDir"
+    } elseif ([IO.Path]::GetDirectoryName($workDir) -eq $OutputDir -and
+              [IO.Path]::GetFileName($workDir) -match '^\.compassdesk-publish-[0-9a-f]{32}$') {
+        Remove-Item -LiteralPath $workDir -Recurse -Force
     }
 }
-
-# 完整性校验（CompassDesk.Core/Diagnostics 已压缩进 CompassDesk.App.exe，Contracts 与 Serilog 保留于根目录供插件引用）
-$required = @(
-    "CompassDesk.App.exe",
-    "CompassDesk.Contracts.dll",
-    "Serilog.dll",
-    "tutorial.html",
-    "translate\zh-CN.json",
-    "translate\en-US.json",
-    "plugins\CompassDesk.Module.Wayfinder\CompassDesk.Module.Wayfinder.dll",
-    "plugins\CompassDesk.Module.Wayfinder\plugin.json",
-    "plugins\CompassDesk.Module.Reminders\CompassDesk.Module.Reminders.dll",
-    "plugins\CompassDesk.Module.Reminders\plugin.json",
-    "plugins\CompassDesk.Module.Focus\CompassDesk.Module.Focus.dll",
-    "plugins\CompassDesk.Module.Focus\plugin.json",
-    "plugins\QuickGuide\CompassDesk.Plugin.QuickGuide.dll",
-    "plugins\QuickGuide\plugin.json"
-)
-foreach ($rel in $required) {
-    $full = Join-Path $OutputDir $rel
-    if (-not (Test-Path $full)) {
-        throw "发布完整性校验失败，缺少文件: $full"
-    }
-}
-
-$allFiles = Get-ChildItem -Path $OutputDir -Recurse -File
-$totalMB = [math]::Round((($allFiles | Measure-Object Length -Sum).Sum / 1MB), 2)
-Write-Host "[CompassDesk α0.6] 发布成功: $OutputDir ($($allFiles.Count) 个文件, $totalMB MB)" -ForegroundColor Green

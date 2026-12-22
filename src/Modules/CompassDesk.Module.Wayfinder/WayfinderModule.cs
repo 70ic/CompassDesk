@@ -1,5 +1,6 @@
 using CompassDesk.Contracts;
 using CompassDesk.Contracts.Abstractions;
+using CompassDesk.Contracts.Events;
 using CompassDesk.Contracts.Models;
 
 namespace CompassDesk.Module.Wayfinder;
@@ -8,6 +9,9 @@ public sealed class WayfinderModule : IWorkspaceModule
 {
     private WayfinderService? _service;
     private ILocalizationService? _localization;
+    private IDisposable? _remindersSubscription;
+    private IDisposable? _focusSubscription;
+    private FocusPhase _lastPhase;
 
     public ModuleDescriptor Descriptor { get; } = new()
     {
@@ -50,13 +54,37 @@ public sealed class WayfinderModule : IWorkspaceModule
     {
         if (_service is not null)
         {
+            // 指路模块可能在其他模块之后才首次启用。
+            if (context.Modules.IsModuleRunning("module.reminders") &&
+                context.Services.GetService<IReminderService>() is IWayfinderSource reminders)
+                _service.RegisterSource(reminders);
+            if (context.Modules.IsModuleRunning("module.focus") &&
+                context.Services.GetService<IFocusService>() is IWayfinderSource focus)
+                _service.RegisterSource(focus);
+
+            _remindersSubscription = context.EventBus.Subscribe<RemindersChangedEvent>(evt =>
+            {
+                _ = _service.RefreshSourceAsync("module.reminders");
+            });
+            _lastPhase = context.Services.GetService<IFocusService>()?.CurrentSnapshot.Phase ?? FocusPhase.Idle;
+            _focusSubscription = context.EventBus.Subscribe<FocusStateChangedEvent>(evt =>
+            {
+                if (_lastPhase == evt.Snapshot.Phase) return;
+                _lastPhase = evt.Snapshot.Phase;
+                _ = _service.RefreshSourceAsync("module.focus");
+            });
             await _service.RefreshSnapshotFromSourcesAsync(ct).ConfigureAwait(false);
         }
     }
 
-    public Task StopAsync(IModuleContext context, CancellationToken ct = default) => Task.CompletedTask;
+    public Task StopAsync(IModuleContext context, CancellationToken ct = default)
+    {
+        _remindersSubscription?.Dispose();
+        _focusSubscription?.Dispose();
+        return Task.CompletedTask;
+    }
 
-    public Task ShutdownAsync(IModuleContext context, CancellationToken ct = default) => Task.CompletedTask;
+    public Task ShutdownAsync(IModuleContext context, CancellationToken ct = default) => StopAsync(context, ct);
 
     public Task<ModuleHealthReport> CheckHealthAsync(CancellationToken ct = default)
     {

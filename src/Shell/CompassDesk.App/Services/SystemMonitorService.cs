@@ -49,7 +49,8 @@ public sealed class SystemMonitorService : IDisposable
     private readonly ILogger _logger;
     private readonly CancellationTokenSource _cts = new();
     private readonly Task _pollTask;
-    private readonly object _pdhLock = new();
+    private readonly Dictionary<string, double> _usageByEngine = new(StringComparer.OrdinalIgnoreCase);
+    private volatile bool _paused;
 
     private FILETIME _prevIdle;
     private FILETIME _prevKernel;
@@ -58,9 +59,11 @@ public sealed class SystemMonitorService : IDisposable
 
     private IntPtr _pdhQuery;
     private IntPtr _pdhGpuCounter;
+    private IntPtr _gpuBuffer;
+    private uint _gpuBufferSize;
     private bool _pdhReady;
     private bool _pdhPrimed;
-    private bool _disposed;
+    private int _disposed;
 
     public SystemMetricsSnapshot Latest { get; private set; } = new(0, 0, 0, 0, null);
     public event Action<SystemMetricsSnapshot>? MetricsUpdated;
@@ -69,10 +72,12 @@ public sealed class SystemMonitorService : IDisposable
     {
         _logger = logger;
         InitializeCpuBaseline();
-        InitializeGpuCounter();
-        Latest = SampleInternal();
-        _pollTask = Task.Run(() => PollLoopAsync(Math.Max(500, intervalMs), _cts.Token));
+        Latest = CreateSnapshot(0, ReadMemoryStatus(), null);
+        var token = _cts.Token;
+        _pollTask = Task.Run(() => PollLoopAsync(Math.Max(500, intervalMs), token));
     }
+
+    public void SetPaused(bool paused) => _paused = paused;
 
     public async Task<MemoryCleanupResult> TrimMemorySafelyAsync(CancellationToken ct = default)
     {
@@ -97,7 +102,8 @@ public sealed class SystemMonitorService : IDisposable
 
             // 2. Safely trim non-critical user-accessible process working sets (never kills/suspends anything)
             int trimmed = 0;
-            var currentSessionId = Process.GetCurrentProcess().SessionId;
+            using var current = Process.GetCurrentProcess();
+            var currentSessionId = current.SessionId;
             Process[] procs;
             try
             {
@@ -112,12 +118,8 @@ public sealed class SystemMonitorService : IDisposable
             {
                 try
                 {
-                    if (ct.IsCancellationRequested)
-                    {
-                        break;
-                    }
-
-                    if (proc.Id <= 4 || ProtectedProcessNames.Contains(proc.ProcessName))
+                    if (ct.IsCancellationRequested || proc.Id <= 4 || proc.Id == Environment.ProcessId ||
+                        ProtectedProcessNames.Contains(proc.ProcessName))
                     {
                         continue;
                     }
@@ -169,7 +171,8 @@ public sealed class SystemMonitorService : IDisposable
             var freedBytes = after.ullAvailPhys > availBefore ? (after.ullAvailPhys - availBefore) : 0UL;
             var freedMb = freedBytes / (1024.0 * 1024.0);
 
-            var snapshot = SampleInternal();
+            var previous = Latest;
+            var snapshot = CreateSnapshot(previous.CpuPercent, after, previous.GpuPercent);
             Latest = snapshot;
             MetricsUpdated?.Invoke(snapshot);
 
@@ -182,23 +185,32 @@ public sealed class SystemMonitorService : IDisposable
 
     private async Task PollLoopAsync(int intervalMs, CancellationToken ct)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(intervalMs));
         try
         {
+            // PDH 初始化和采样都在同一后台任务中进行。
+            ct.ThrowIfCancellationRequested();
+            InitializeGpuCounter();
+            using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(intervalMs));
             while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
             {
-                var snap = SampleInternal();
+                if (_paused) continue;
+                var snap = CreateSnapshot(SampleCpuPercent(), ReadMemoryStatus(), SampleGpuPercent());
+                if (ct.IsCancellationRequested) return;
                 Latest = snap;
                 MetricsUpdated?.Invoke(snap);
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            // Normal shutdown
         }
         catch (Exception ex)
         {
             _logger.Warning(ex, "系统监控轮询异常。");
+        }
+        finally
+        {
+            if (_pdhQuery != IntPtr.Zero) PdhCloseQuery(_pdhQuery);
+            if (_gpuBuffer != IntPtr.Zero) Marshal.FreeHGlobal(_gpuBuffer);
         }
     }
 
@@ -219,41 +231,26 @@ public sealed class SystemMonitorService : IDisposable
 
     private void InitializeGpuCounter()
     {
-        lock (_pdhLock)
+        try
         {
-            try
+            if (PdhOpenQuery(null, IntPtr.Zero, out _pdhQuery) == 0 &&
+                PdhAddEnglishCounter(_pdhQuery, @"\GPU Engine(*)\Utilization Percentage", IntPtr.Zero, out _pdhGpuCounter) == 0)
             {
-                if (PdhOpenQuery(null, IntPtr.Zero, out _pdhQuery) == 0 &&
-                    PdhAddEnglishCounter(_pdhQuery, @"\GPU Engine(*)\Utilization Percentage", IntPtr.Zero, out _pdhGpuCounter) == 0)
-                {
-                    _pdhReady = true;
-                    _pdhPrimed = PdhCollectQueryData(_pdhQuery) == 0;
-                }
-                else if (_pdhQuery != IntPtr.Zero)
-                {
-                    PdhCloseQuery(_pdhQuery);
-                    _pdhQuery = IntPtr.Zero;
-                }
+                _pdhReady = true;
+                _pdhPrimed = PdhCollectQueryData(_pdhQuery) == 0;
             }
-            catch
-            {
-                _pdhReady = false;
-                if (_pdhQuery != IntPtr.Zero)
-                {
-                    try { PdhCloseQuery(_pdhQuery); } catch { }
-                    _pdhQuery = IntPtr.Zero;
-                }
-            }
+        }
+        catch (Exception ex)
+        {
+            _pdhReady = false;
+            _logger.Debug(ex, "GPU 计数器不可用。");
         }
     }
 
-    private SystemMetricsSnapshot SampleInternal()
+    private static SystemMetricsSnapshot CreateSnapshot(double cpu, MEMORYSTATUSEX mem, double? gpu)
     {
-        double cpu = SampleCpuPercent();
-        var mem = ReadMemoryStatus();
         double totalGb = mem.ullTotalPhys / (1024.0 * 1024.0 * 1024.0);
         double usedGb = (mem.ullTotalPhys > mem.ullAvailPhys ? (mem.ullTotalPhys - mem.ullAvailPhys) : 0UL) / (1024.0 * 1024.0 * 1024.0);
-        double? gpu = SampleGpuPercent();
         return new SystemMetricsSnapshot(cpu, (int)mem.dwMemoryLoad, usedGb, totalGb, gpu);
     }
 
@@ -310,120 +307,68 @@ public sealed class SystemMonitorService : IDisposable
 
     private double? SampleGpuPercent()
     {
-        lock (_pdhLock)
+        if (!_pdhReady || _pdhQuery == IntPtr.Zero || _pdhGpuCounter == IntPtr.Zero) return null;
+
+        try
         {
-            if (!_pdhReady || _pdhQuery == IntPtr.Zero || _pdhGpuCounter == IntPtr.Zero)
+            if (PdhCollectQueryData(_pdhQuery) != 0) return null;
+            if (!_pdhPrimed)
             {
+                _pdhPrimed = true;
                 return null;
             }
 
-            try
+            uint count = 0;
+            var size = _gpuBufferSize;
+            var result = PdhGetFormattedCounterArray(_pdhGpuCounter, PDH_FMT_DOUBLE, ref size, ref count, _gpuBuffer);
+            if (result != 0 && _gpuBuffer != IntPtr.Zero && size <= _gpuBufferSize)
             {
-                if (PdhCollectQueryData(_pdhQuery) != 0)
-                {
-                    return null;
-                }
-
-                if (!_pdhPrimed)
-                {
-                    _pdhPrimed = true;
-                    return null;
-                }
-
-                uint bufSize = 0;
-                uint count = 0;
-                PdhGetFormattedCounterArray(_pdhGpuCounter, PDH_FMT_DOUBLE, ref bufSize, ref count, IntPtr.Zero);
-                if (bufSize == 0 || count == 0)
-                {
-                    return 0.0;
-                }
-
-                var buf = Marshal.AllocHGlobal((int)bufSize);
-                try
-                {
-                    if (PdhGetFormattedCounterArray(_pdhGpuCounter, PDH_FMT_DOUBLE, ref bufSize, ref count, buf) != 0)
-                    {
-                        return null;
-                    }
-
-                    var structSize = Marshal.SizeOf<PDH_FMT_COUNTERVALUE_ITEM>();
-                    var byEngine = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
-
-                    for (int i = 0; i < count; i++)
-                    {
-                        var item = Marshal.PtrToStructure<PDH_FMT_COUNTERVALUE_ITEM>(IntPtr.Add(buf, i * structSize));
-                        if (item.FmtValue.CStatus is not (0 or 1))
-                        {
-                            continue;
-                        }
-
-                        var name = Marshal.PtrToStringUni(item.szName);
-                        if (string.IsNullOrEmpty(name))
-                        {
-                            continue;
-                        }
-
-                        var luidPos = name.IndexOf("_luid_", StringComparison.OrdinalIgnoreCase);
-                        var engPos = name.IndexOf("_eng_", StringComparison.OrdinalIgnoreCase);
-                        var key = luidPos >= 0 ? name[luidPos..] : (engPos >= 0 ? name[engPos..] : name);
-
-                        byEngine.TryGetValue(key, out var prev);
-                        byEngine[key] = prev + item.FmtValue.doubleValue;
-                    }
-
-                    double maxEngine = 0.0;
-                    foreach (var val in byEngine.Values)
-                    {
-                        if (val > maxEngine)
-                        {
-                            maxEngine = val;
-                        }
-                    }
-
-                    return Math.Clamp(maxEngine, 0.0, 100.0);
-                }
-                finally
-                {
-                    Marshal.FreeHGlobal(buf);
-                }
+                size = 0;
+                PdhGetFormattedCounterArray(_pdhGpuCounter, PDH_FMT_DOUBLE, ref size, ref count, IntPtr.Zero);
             }
-            catch
+            if (result != 0 && size > _gpuBufferSize)
             {
-                return null;
+                var buffer = Marshal.AllocHGlobal(checked((int)size));
+                if (_gpuBuffer != IntPtr.Zero) Marshal.FreeHGlobal(_gpuBuffer);
+                _gpuBuffer = buffer;
+                _gpuBufferSize = size;
+                result = PdhGetFormattedCounterArray(_pdhGpuCounter, PDH_FMT_DOUBLE, ref size, ref count, buffer);
             }
+            if (result != 0) return null;
+
+            var structSize = Marshal.SizeOf<PDH_FMT_COUNTERVALUE_ITEM>();
+            if (count > _gpuBufferSize / structSize) return null;
+            _usageByEngine.Clear();
+            double maxEngine = 0;
+            for (int i = 0; i < count; i++)
+            {
+                var item = Marshal.PtrToStructure<PDH_FMT_COUNTERVALUE_ITEM>(IntPtr.Add(_gpuBuffer, i * structSize));
+                var usage = item.FmtValue.doubleValue;
+                if (item.FmtValue.CStatus is not (0 or 1) || usage <= 0 || !double.IsFinite(usage)) continue;
+
+                var name = Marshal.PtrToStringUni(item.szName);
+                if (string.IsNullOrEmpty(name)) continue;
+                var pos = name.IndexOf("_luid_", StringComparison.OrdinalIgnoreCase);
+                if (pos < 0) pos = name.IndexOf("_eng_", StringComparison.OrdinalIgnoreCase);
+                var key = pos < 0 ? name : name[pos..];
+                _usageByEngine.TryGetValue(key, out var prev);
+                _usageByEngine[key] = prev + usage;
+                maxEngine = Math.Max(maxEngine, prev + usage);
+            }
+
+            return Math.Min(maxEngine, 100.0);
+        }
+        catch
+        {
+            return null;
         }
     }
 
     public void Dispose()
     {
-        if (_disposed)
-        {
-            return;
-        }
-        _disposed = true;
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         _cts.Cancel();
-
-        try
-        {
-            _pollTask.Wait(TimeSpan.FromMilliseconds(500));
-        }
-        catch
-        {
-            // Ignore cancellation timeout on exit
-        }
-
-        lock (_pdhLock)
-        {
-            if (_pdhQuery != IntPtr.Zero)
-            {
-                try { PdhCloseQuery(_pdhQuery); } catch { }
-                _pdhQuery = IntPtr.Zero;
-                _pdhGpuCounter = IntPtr.Zero;
-                _pdhReady = false;
-            }
-        }
-
-        _cts.Dispose();
+        _ = _pollTask.ContinueWith(_ => _cts.Dispose(), TaskScheduler.Default);
     }
 
     [StructLayout(LayoutKind.Sequential)]

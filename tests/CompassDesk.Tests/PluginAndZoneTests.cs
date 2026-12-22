@@ -1,4 +1,6 @@
+using System.Reflection;
 using CompassDesk.Contracts.Abstractions;
+using CompassDesk.Contracts.Storage;
 using CompassDesk.Contracts.Models;
 using CompassDesk.Core.Config;
 using CompassDesk.Core.Events;
@@ -11,6 +13,36 @@ namespace CompassDesk.Tests;
 
 public sealed class PluginAndZoneTests
 {
+    private static readonly string Configuration =
+        typeof(PluginAndZoneTests).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()!.Configuration;
+
+    [Theory]
+    [InlineData("valid.plugin", "../elsewhere.dll")]
+    [InlineData("valid.plugin", @"..\elsewhere.dll")]
+    [InlineData("valid.plugin", @"C:\other.dll")]
+    [InlineData("valid.plugin", "package.exe")]
+    [InlineData("..", "package.dll")]
+    [InlineData("invalid.", "package.dll")]
+    public async Task InvalidPackageNames_AreRejectedDuringDiscovery(string pluginId, string fileName)
+    {
+        using var tmp = new TempDir();
+        using var diag = new DiagnosticsService(Path.Combine(tmp.Path, "logs"), setAsGlobalLogger: false);
+        var bus = new InProcessEventBus(Serilog.Log.Logger);
+        var cfg = new WorkspaceConfigService(tmp.Path, bus, Serilog.Log.Logger);
+        var services = new ServiceRegistry(Serilog.Log.Logger);
+        var modules = new ModuleManager(tmp.Path, diag.LogDirectory, services, cfg, bus, diag);
+        var root = Path.Combine(tmp.Path, "packages");
+        var host = new PluginHostService(root, cfg, diag, bus, services, modules, new ZoneContributionRegistry(Serilog.Log.Logger));
+        await JsonFileStore.SaveAsync(Path.Combine(root, "sample", "plugin.json"),
+            new PluginManifest { Id = pluginId, EntryAssembly = fileName });
+        await host.LoadUserExtensionsAsync();
+        var package = Assert.Single(host.Plugins);
+        Assert.Equal(PluginLoadState.Failed, package.State);
+        Assert.Equal("invalid.sample", package.Manifest.Id);
+        Assert.Empty(modules.GetAllModules());
+        await host.ShutdownAsync();
+    }
+
     [Fact]
     public async Task ThreeStageLoader_LoadsBuiltInModulesAndQuickGuideFromPlugins_SupportsCrossModuleAndDegradation()
     {
@@ -24,21 +56,21 @@ public sealed class PluginAndZoneTests
 
         // 复制 3 个官方本体模块 (BuiltInModule) 到临时 plugins/
         CopyPackage(
-            Path.Combine(repoRoot, "src", "Modules", "CompassDesk.Module.Wayfinder", "bin", "Debug", "net8.0"),
+            Path.Combine(repoRoot, "src", "Modules", "CompassDesk.Module.Wayfinder", "bin", Configuration, "net8.0"),
             Path.Combine(pluginDir, "CompassDesk.Module.Wayfinder"),
             "CompassDesk.Module.Wayfinder.dll");
         CopyPackage(
-            Path.Combine(repoRoot, "src", "Modules", "CompassDesk.Module.Reminders", "bin", "Debug", "net8.0"),
+            Path.Combine(repoRoot, "src", "Modules", "CompassDesk.Module.Reminders", "bin", Configuration, "net8.0"),
             Path.Combine(pluginDir, "CompassDesk.Module.Reminders"),
             "CompassDesk.Module.Reminders.dll");
         CopyPackage(
-            Path.Combine(repoRoot, "src", "Modules", "CompassDesk.Module.Focus", "bin", "Debug", "net8.0"),
+            Path.Combine(repoRoot, "src", "Modules", "CompassDesk.Module.Focus", "bin", Configuration, "net8.0"),
             Path.Combine(pluginDir, "CompassDesk.Module.Focus"),
             "CompassDesk.Module.Focus.dll");
 
         // 复制示例用户插件 (UserPlugin)
         CopyPackage(
-            Path.Combine(repoRoot, "plugins", "CompassDesk.Plugin.QuickGuide", "bin", "Debug", "net8.0"),
+            Path.Combine(repoRoot, "plugins", "CompassDesk.Plugin.QuickGuide", "bin", Configuration, "net8.0"),
             Path.Combine(pluginDir, "QuickGuide"),
             "CompassDesk.Plugin.QuickGuide.dll");
 
@@ -73,7 +105,7 @@ public sealed class PluginAndZoneTests
         Assert.NotNull(loadedPlugin);
         Assert.Equal(PluginTier.UserPlugin, loadedPlugin.Tier);
         Assert.Equal(PluginLoadState.Loaded, loadedPlugin.State);
-        Assert.Equal("0.6.0", loadedPlugin.Manifest.Version);
+        Assert.Equal("0.7.0", loadedPlugin.Manifest.Version);
         Assert.Equal(1, loadedPlugin.ContributedSourceCount);
         Assert.Equal(1, loadedPlugin.ContributedZoneCount);
 
@@ -93,7 +125,16 @@ public sealed class PluginAndZoneTests
         Assert.Equal(beforeCount + 1, reminders.GetAll().Count);
 
         // 2) 热重载 Stage 3 用户扩展不会中断 Stage 2 官方本体模块
-        await host.ReloadAllAsync();
+        var duplicate = Path.Combine(pluginDir, "Duplicate");
+        CopyPackage(Path.Combine(pluginDir, "CompassDesk.Module.Focus"), duplicate, "CompassDesk.Module.Focus.dll");
+        var manifestPath = Path.Combine(duplicate, "plugin.json");
+        var manifest = (await JsonFileStore.LoadAsync<PluginManifest>(manifestPath))!;
+        manifest.Id = "user.duplicate";
+        manifest.Tier = PluginTier.UserModule;
+        await JsonFileStore.SaveAsync(manifestPath, manifest);
+        await Task.WhenAll(host.ReloadAllAsync(), host.ReloadAllAsync());
+        Assert.Equal(PluginLoadState.Failed, host.Plugins.Single(p => p.Manifest.Id == manifest.Id).State);
+        Assert.Single(contributions.GetContributions());
         Assert.True(modules.IsModuleRunning("module.wayfinder"));
         Assert.True(modules.IsModuleRunning("module.reminders"));
         Assert.True(modules.IsModuleRunning("module.focus"));

@@ -184,6 +184,9 @@
   "moduleOp.stopException": "停止模块时异常：{0}",
   "moduleOp.stopped": "已停用模块「{0}」。",
 
+  "main.minimize": "最小化",
+  "main.maximize": "最大化",
+  "main.restore": "还原",
   "main.searchPlaceholder": "搜索文件、提醒、路标… (Ctrl+K)",
   "main.searchButton": "搜索",
   "main.alertTitle": "到期提醒",

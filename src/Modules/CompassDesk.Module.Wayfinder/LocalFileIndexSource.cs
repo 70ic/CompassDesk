@@ -1,4 +1,4 @@
-﻿using CompassDesk.Contracts.Abstractions;
+using CompassDesk.Contracts.Abstractions;
 using CompassDesk.Contracts.Models;
 using CompassDesk.Contracts.Storage;
 using Serilog;
@@ -13,7 +13,18 @@ public sealed class LocalFileIndexSource : IWayfinderSource
     private readonly IWorkspaceConfigService _configService;
     private readonly ILogger _logger;
     private readonly object _lock = new();
-    private List<WayfinderEntry> _cachedEntries = new();
+    private IReadOnlyList<WayfinderEntry> _cachedEntries = Array.Empty<WayfinderEntry>();
+    private bool _hasCache;
+    private static readonly EnumerationOptions Directories = new()
+    {
+        AttributesToSkip = FileAttributes.System | FileAttributes.ReparsePoint,
+        IgnoreInaccessible = true
+    };
+    private static readonly EnumerationOptions Files = new()
+    {
+        AttributesToSkip = FileAttributes.System,
+        IgnoreInaccessible = true
+    };
 
     public string SourceId => "builtin.files";
     public string DisplayName => "本机文件与目录索引";
@@ -35,12 +46,13 @@ public sealed class LocalFileIndexSource : IWayfinderSource
             {
                 lock (_lock)
                 {
-                    _cachedEntries = cached;
+                    _hasCache = cached.RemoveAll(e => e is null) == 0;
+                    _cachedEntries = cached.AsReadOnly();
                 }
                 _logger.Information("已从缓存载入 {Count} 条本机索引条目。", cached.Count);
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             _logger.Warning(ex, "读取索引缓存失败，将在重建索引时重新生成: {Path}", _cachePath);
         }
@@ -49,7 +61,14 @@ public sealed class LocalFileIndexSource : IWayfinderSource
     public async Task<int> RebuildAsync(CancellationToken ct = default)
     {
         var roots = _configService.Current.WayfinderRoots.Where(r => r.Enabled).ToList();
-        var collected = new List<WayfinderEntry>();
+        IReadOnlyList<WayfinderEntry> previous;
+        bool hasCache;
+        lock (_lock)
+        {
+            previous = _cachedEntries;
+            hasCache = _hasCache;
+        }
+        var collected = new List<WayfinderEntry>(previous.Count);
 
         await Task.Run(() =>
         {
@@ -68,20 +87,40 @@ public sealed class LocalFileIndexSource : IWayfinderSource
             }
         }, ct).ConfigureAwait(false);
 
+        ct.ThrowIfCancellationRequested();
+        if (!hasCache || previous.Count != collected.Count || !File.Exists(_cachePath) || !CacheMatches(previous, collected))
+        {
+            await JsonFileStore.SaveAsync(_cachePath, collected, ct).ConfigureAwait(false);
+        }
         lock (_lock)
         {
-            _cachedEntries = collected;
+            _cachedEntries = collected.AsReadOnly();
+            _hasCache = true;
         }
-
-        await JsonFileStore.SaveAsync(_cachePath, collected, ct).ConfigureAwait(false);
         return collected.Count;
+    }
+
+    private static bool CacheMatches(IReadOnlyList<WayfinderEntry> previous, List<WayfinderEntry> current)
+    {
+        for (int i = 0; i < current.Count; i++)
+        {
+            var old = previous[i];
+            var item = current[i];
+            if (old.Id != item.Id || old.Kind != item.Kind || old.LastModified != item.LastModified ||
+                old.Title != item.Title || old.Subtitle != item.Subtitle || old.TargetPath != item.TargetPath ||
+                old.Category != item.Category || old.GuideNote != item.GuideNote ||
+                old.BreadcrumbGuide != item.BreadcrumbGuide || old.SourceId != item.SourceId ||
+                old.SourceName != item.SourceName || old.Keywords is null || !old.Keywords.SequenceEqual(item.Keywords))
+                return false;
+        }
+        return true;
     }
 
     public Task<IReadOnlyList<WayfinderEntry>> GetEntriesAsync(CancellationToken ct = default)
     {
         lock (_lock)
         {
-            return Task.FromResult<IReadOnlyList<WayfinderEntry>>(_cachedEntries.ToList());
+            return Task.FromResult(_cachedEntries);
         }
     }
 
@@ -99,111 +138,74 @@ public sealed class LocalFileIndexSource : IWayfinderSource
             StringComparer.OrdinalIgnoreCase);
 
         var maxDepth = Math.Clamp(root.MaxDepth, 0, 8);
-        var queue = new Queue<(string Path, int Depth)>();
-        queue.Enqueue((root.RootPath, 0));
-        var countForRoot = 0;
+        var queue = new Queue<(DirectoryInfo Directory, int Depth)>();
+        queue.Enqueue((new DirectoryInfo(root.RootPath), 0));
+        var end = target.Count + MaxEntriesPerRoot;
 
-        while (queue.Count > 0 && countForRoot < MaxEntriesPerRoot)
+        while (queue.Count > 0 && target.Count < end)
         {
             ct.ThrowIfCancellationRequested();
             var (currentDir, depth) = queue.Dequeue();
 
-            IEnumerable<string> subDirs;
             try
             {
-                subDirs = Directory.EnumerateDirectories(currentDir);
+                // 使用枚举时已取得的元数据，避免每条路径再次访问文件系统。
+                foreach (var info in currentDir.EnumerateDirectories("*", Directories))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (excludes.Contains(info.Name)) continue;
+
+                    var dir = info.FullName;
+                    target.Add(new WayfinderEntry
+                    {
+                        Id = $"dir:{dir}",
+                        Title = info.Name,
+                        Subtitle = dir,
+                        TargetPath = dir,
+                        Kind = WayfinderEntryKind.Folder,
+                        Category = root.DisplayName,
+                        BreadcrumbGuide = WayfinderScoring.BuildBreadcrumb(dir),
+                        GuideNote = $"位于「{root.DisplayName}」索引下的文件夹（深度 {depth + 1}）",
+                        Keywords = new List<string> { root.DisplayName, "文件夹", "folder" },
+                        SourceId = SourceId,
+                        SourceName = DisplayName,
+                        LastModified = info.LastWriteTime
+                    });
+                    if (target.Count == end) return;
+                    if (depth < maxDepth) queue.Enqueue((info, depth + 1));
+                }
+
+                foreach (var info in currentDir.EnumerateFiles("*", Files))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var extension = info.Extension;
+                    if (extensions.Count > 0 && !extensions.Contains(extension)) continue;
+
+                    var file = info.FullName;
+                    var suffix = extension.TrimStart('.');
+                    target.Add(new WayfinderEntry
+                    {
+                        Id = $"file:{file}",
+                        Title = info.Name,
+                        Subtitle = currentDir.FullName,
+                        TargetPath = file,
+                        Kind = WayfinderEntryKind.File,
+                        Category = root.DisplayName,
+                        BreadcrumbGuide = WayfinderScoring.BuildBreadcrumb(file),
+                        GuideNote = string.IsNullOrWhiteSpace(extension)
+                            ? $"位于「{root.DisplayName}」的文件"
+                            : $"{suffix.ToUpperInvariant()} 文件 · {FormatBytes(info.Length)}",
+                        Keywords = new List<string> { root.DisplayName, suffix },
+                        SourceId = SourceId,
+                        SourceName = DisplayName,
+                        LastModified = info.LastWriteTime
+                    });
+                    if (target.Count == end) return;
+                }
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
             {
-                _logger.Debug("无权限或无法枚举目录 {Dir}: {Message}", currentDir, ex.Message);
-                continue;
-            }
-
-            foreach (var dir in subDirs)
-            {
-                if (countForRoot >= MaxEntriesPerRoot)
-                {
-                    break;
-                }
-
-                var info = new DirectoryInfo(dir);
-                if (excludes.Contains(info.Name) ||
-                    info.Attributes.HasFlag(FileAttributes.ReparsePoint) ||
-                    info.Attributes.HasFlag(FileAttributes.System))
-                {
-                    continue;
-                }
-
-                target.Add(new WayfinderEntry
-                {
-                    Id = $"dir:{dir}",
-                    Title = info.Name,
-                    Subtitle = dir,
-                    TargetPath = dir,
-                    Kind = WayfinderEntryKind.Folder,
-                    Category = root.DisplayName,
-                    BreadcrumbGuide = WayfinderScoring.BuildBreadcrumb(dir),
-                    GuideNote = $"位于「{root.DisplayName}」索引下的文件夹（深度 {depth + 1}）",
-                    Keywords = new List<string> { root.DisplayName, "文件夹", "folder" },
-                    SourceId = SourceId,
-                    SourceName = DisplayName,
-                    LastModified = info.LastWriteTime
-                });
-                countForRoot++;
-
-                if (depth < maxDepth)
-                {
-                    queue.Enqueue((dir, depth + 1));
-                }
-            }
-
-            IEnumerable<string> files;
-            try
-            {
-                files = Directory.EnumerateFiles(currentDir);
-            }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
-            {
-                _logger.Debug("无权限或无法枚举文件 {Dir}: {Message}", currentDir, ex.Message);
-                continue;
-            }
-
-            foreach (var file in files)
-            {
-                if (countForRoot >= MaxEntriesPerRoot)
-                {
-                    break;
-                }
-
-                var info = new FileInfo(file);
-                if (extensions.Count > 0 && !extensions.Contains(info.Extension))
-                {
-                    continue;
-                }
-
-                if (info.Attributes.HasFlag(FileAttributes.System))
-                {
-                    continue;
-                }
-
-                target.Add(new WayfinderEntry
-                {
-                    Id = $"file:{file}",
-                    Title = info.Name,
-                    Subtitle = info.DirectoryName ?? file,
-                    TargetPath = file,
-                    Kind = WayfinderEntryKind.File,
-                    Category = root.DisplayName,
-                    BreadcrumbGuide = WayfinderScoring.BuildBreadcrumb(file),
-                    GuideNote = string.IsNullOrWhiteSpace(info.Extension)
-                        ? $"位于「{root.DisplayName}」的文件"
-                        : $"{info.Extension.TrimStart('.').ToUpperInvariant()} 文件 · {FormatBytes(info.Length)}",
-                    Keywords = new List<string> { root.DisplayName, info.Extension.TrimStart('.') },
-                    SourceId = SourceId,
-                    SourceName = DisplayName,
-                    LastModified = info.LastWriteTime
-                });
-                countForRoot++;
+                _logger.Debug("无法枚举目录 {Dir}: {Message}", currentDir.FullName, ex.Message);
             }
         }
     }

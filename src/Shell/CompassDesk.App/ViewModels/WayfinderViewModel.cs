@@ -45,7 +45,7 @@ public sealed class WayfinderViewModel : ObservableObject
     private string _newRootPath = string.Empty;
     private int _newRootDepth = 2;
 
-    public ObservableCollection<WayfinderRowViewModel> Results { get; } = new();
+    public IReadOnlyList<WayfinderRowViewModel> Results { get; private set; } = Array.Empty<WayfinderRowViewModel>();
     public ObservableCollection<CustomWaypoint> CustomWaypoints { get; } = new();
     public ObservableCollection<WayfinderIndexRoot> IndexRoots { get; } = new();
     public ObservableCollection<KindFilterOption> KindFilters { get; } = new();
@@ -107,8 +107,8 @@ public sealed class WayfinderViewModel : ObservableObject
             if (_host.WayfinderService is null) return;
             FeedbackMessage = Loc.T("wayfinder.msg.rebuilding");
             await _host.WayfinderService.RebuildIndexAsync();
-            FeedbackMessage = Loc.F("wayfinder.msg.rebuilt", _host.WayfinderService.Status.TotalIndexedEntries);
-            ExecuteSearch();
+            var status = _host.WayfinderService.Status;
+            FeedbackMessage = status.LastError ?? Loc.F("wayfinder.msg.rebuilt", status.TotalIndexedEntries);
         });
 
         OpenEntryCommand = new AsyncRelayCommand(async param =>
@@ -119,7 +119,6 @@ public sealed class WayfinderViewModel : ObservableObject
                 FeedbackMessage = ok
                     ? Loc.F("wayfinder.msg.opened", entry.Title)
                     : Loc.F("wayfinder.msg.openFailed", entry.TargetPath);
-                ExecuteSearch();
             }
         });
 
@@ -160,7 +159,6 @@ public sealed class WayfinderViewModel : ObservableObject
             NewWpNote = string.Empty;
             NewWpKeywords = string.Empty;
             RefreshSideLists();
-            ExecuteSearch();
         });
 
         DeleteWaypointCommand = new AsyncRelayCommand(async param =>
@@ -170,7 +168,6 @@ public sealed class WayfinderViewModel : ObservableObject
                 await _host.WayfinderService.DeleteCustomWaypointAsync(wp.Id);
                 FeedbackMessage = Loc.F("wayfinder.msg.wpDeleted", wp.Title);
                 RefreshSideLists();
-                ExecuteSearch();
             }
         });
 
@@ -200,11 +197,12 @@ public sealed class WayfinderViewModel : ObservableObject
         });
 
         RebuildFilters();
+    }
+
+    public void Activate()
+    {
         RefreshSideLists();
-        if (_host.WayfinderService is not null)
-        {
-            UpdateIndexStatus(_host.WayfinderService.Status);
-        }
+        if (_host.WayfinderService is { } service) UpdateIndexStatus(service.Status);
         ExecuteSearch();
     }
 
@@ -249,7 +247,6 @@ public sealed class WayfinderViewModel : ObservableObject
     {
         _searchQuery = query;
         OnPropertyChanged(nameof(SearchQuery));
-        ExecuteSearch();
     }
 
     public void UpdateIndexStatus(WayfinderIndexStatus status)
@@ -280,14 +277,10 @@ public sealed class WayfinderViewModel : ObservableObject
 
     public void ExecuteSearch()
     {
-        Results.Clear();
-        if (_host.WayfinderService is null) return;
-
         var limit = string.IsNullOrWhiteSpace(SearchQuery) ? 20 : 50;
-        var matches = _host.WayfinderService.Search(SearchQuery, _filterKind, limit: limit);
-        foreach (var m in matches)
-        {
-            Results.Add(new WayfinderRowViewModel(m));
-        }
+        var matches = _host.WayfinderService?.Search(SearchQuery, _filterKind, limit);
+        Results = matches?.Select(m => new WayfinderRowViewModel(m)).ToArray()
+                  ?? Array.Empty<WayfinderRowViewModel>();
+        OnPropertyChanged(nameof(Results));
     }
 }

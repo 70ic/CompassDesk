@@ -184,6 +184,9 @@
   "moduleOp.stopException": "Error stopping module: {0}",
   "moduleOp.stopped": "Disabled module \"{0}\".",
 
+  "main.minimize": "Minimize",
+  "main.maximize": "Maximize",
+  "main.restore": "Restore",
   "main.searchPlaceholder": "Search files, reminders, waypoints… (Ctrl+K)",
   "main.searchButton": "Search",
   "main.alertTitle": "Reminder Due",

@@ -18,22 +18,49 @@ public static class JsonFileStore
         Converters = { new JsonStringEnumConverter() }
     };
 
-    private static readonly SemaphoreSlim WriteGate = new(1, 1);
+    // 同一路径的读取与替换互斥，其他文件可并行。固定锁数量，避免按文件名永久缓存锁。
+    private static readonly SemaphoreSlim[] FileGates =
+        Enumerable.Range(0, 32).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
+    private static readonly byte[] Utf8Bom = Encoding.UTF8.GetPreamble();
 
     public static async Task<T?> LoadAsync<T>(string path, CancellationToken ct = default)
     {
-        if (!File.Exists(path))
+        var fullPath = Path.GetFullPath(path);
+        var gate = GetGate(fullPath);
+        await gate.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            return default;
+            if (!File.Exists(fullPath)) return default;
+            return await ReadFileAsync<T>(fullPath, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private static SemaphoreSlim GetGate(string fullPath) =>
+        FileGates[(uint)StringComparer.OrdinalIgnoreCase.GetHashCode(fullPath) % FileGates.Length];
+
+    private static async Task<T?> ReadFileAsync<T>(string path, CancellationToken ct)
+    {
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
+            FileShare.Read | FileShare.Delete, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
+
+        // 小文件保留空白文件与 BOM 编码兼容性。大索引直接解析 UTF-8 流。
+        if (stream.Length > 16 * 1024)
+        {
+            var first = stream.ReadByte();
+            stream.Position = 0;
+            if (first is not (0 or 0xFF or 0xFE))
+            {
+                return await JsonSerializer.DeserializeAsync<T>(stream, DefaultOptions, ct).ConfigureAwait(false);
+            }
         }
 
-        var json = await File.ReadAllTextAsync(path, Encoding.UTF8, ct).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(json))
-        {
-            return default;
-        }
-
-        return JsonSerializer.Deserialize<T>(json, DefaultOptions);
+        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        var json = await reader.ReadToEndAsync(ct).ConfigureAwait(false);
+        return string.IsNullOrWhiteSpace(json) ? default : JsonSerializer.Deserialize<T>(json, DefaultOptions);
     }
 
     public static async Task SaveAsync<T>(string path, T data, CancellationToken ct = default)
@@ -45,22 +72,32 @@ public static class JsonFileStore
             Directory.CreateDirectory(dir);
         }
 
-        var json = JsonSerializer.Serialize(data, DefaultOptions);
+        var gate = GetGate(fullPath);
         var tempPath = $"{fullPath}.{Guid.NewGuid():N}.tmp";
+        var created = false;
 
-        await WriteGate.WaitAsync(ct).ConfigureAwait(false);
+        await gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            await File.WriteAllTextAsync(tempPath, json, Encoding.UTF8, ct).ConfigureAwait(false);
+            await using (var stream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write,
+                FileShare.None, 16384, FileOptions.Asynchronous))
+            {
+                created = true;
+                await stream.WriteAsync(Utf8Bom, ct).ConfigureAwait(false);
+                await JsonSerializer.SerializeAsync(stream, data, DefaultOptions, ct).ConfigureAwait(false);
+            }
+
+            ct.ThrowIfCancellationRequested();
             File.Move(tempPath, fullPath, overwrite: true);
+            created = false;
         }
         finally
         {
-            if (File.Exists(tempPath))
+            if (created)
             {
                 try { File.Delete(tempPath); } catch { /* 忽略清理异常 */ }
             }
-            WriteGate.Release();
+            gate.Release();
         }
     }
 }

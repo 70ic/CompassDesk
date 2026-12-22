@@ -1,4 +1,4 @@
-﻿using CompassDesk.Contracts.Abstractions;
+using CompassDesk.Contracts.Abstractions;
 using CompassDesk.Contracts.Events;
 using CompassDesk.Contracts.Models;
 using CompassDesk.Contracts.Storage;
@@ -43,6 +43,11 @@ public sealed class ReminderService : IReminderService, IWayfinderSource, IDispo
         try
         {
             var loaded = await JsonFileStore.LoadAsync<List<ReminderItem>>(_storagePath, ct).ConfigureAwait(false);
+            loaded?.RemoveAll(r => r is null);
+            if (loaded is not null)
+            {
+                foreach (var reminder in loaded) reminder.Tags ??= new();
+            }
             if (loaded is null)
             {
                 loaded = CreateInitialSamples();
@@ -64,7 +69,7 @@ public sealed class ReminderService : IReminderService, IWayfinderSource, IDispo
                 _logger.Information("已加载 {Count} 条日常提醒记录。", loaded.Count);
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             _logger.Error(ex, "加载日常提醒数据失败: {Path}", _storagePath);
             lock (_lock)
@@ -251,7 +256,8 @@ public sealed class ReminderService : IReminderService, IWayfinderSource, IDispo
         }
 
         var now = DateTimeOffset.Now;
-        var triggered = new List<ReminderItem>();
+        ct.ThrowIfCancellationRequested();
+        List<ReminderItem>? triggered = null;
 
         lock (_lock)
         {
@@ -266,12 +272,12 @@ public sealed class ReminderService : IReminderService, IWayfinderSource, IDispo
                 if (effectiveDue <= now && (!item.LastTriggeredAt.HasValue || item.LastTriggeredAt.Value < effectiveDue))
                 {
                     item.LastTriggeredAt = now;
-                    triggered.Add(item.Clone());
+                    (triggered ??= new()).Add(item.Clone());
                 }
             }
         }
 
-        if (triggered.Count == 0)
+        if (triggered is null)
         {
             return;
         }
@@ -385,31 +391,16 @@ public sealed class ReminderService : IReminderService, IWayfinderSource, IDispo
 
     private static DateTimeOffset ComputeNextDue(DateTimeOffset currentDue, ReminderRepeatRule rule, DateTimeOffset now)
     {
-        var candidate = currentDue;
-        var guard = 0;
-        do
+        // 按原到期时间直接跳到下一次，避免旧提醒积压多年后仍然逾期。
+        var days = Math.Max(0, (now - currentDue).Days);
+        var period = rule == ReminderRepeatRule.Weekly ? 7 : 1;
+        var candidate = currentDue.AddDays((days / period + 1) * period);
+        if (rule == ReminderRepeatRule.Weekdays)
         {
-            candidate = rule switch
-            {
-                ReminderRepeatRule.Daily => candidate.AddDays(1),
-                ReminderRepeatRule.Weekly => candidate.AddDays(7),
-                ReminderRepeatRule.Weekdays => NextWeekday(candidate),
-                _ => candidate
-            };
-            guard++;
-        } while (candidate <= now && guard < 400);
-
-        return candidate;
-    }
-
-    private static DateTimeOffset NextWeekday(DateTimeOffset dt)
-    {
-        var next = dt.AddDays(1);
-        while (next.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
-        {
-            next = next.AddDays(1);
+            if (candidate.DayOfWeek == DayOfWeek.Saturday) candidate = candidate.AddDays(2);
+            else if (candidate.DayOfWeek == DayOfWeek.Sunday) candidate = candidate.AddDays(1);
         }
-        return next;
+        return candidate;
     }
 
     private static List<ReminderItem> CreateInitialSamples() => new()
@@ -419,7 +410,7 @@ public sealed class ReminderService : IReminderService, IWayfinderSource, IDispo
             Id = "sample.daily",
             Title = "每日复盘",
             Description = "",
-            DueAt = new DateTimeOffset(DateTime.Today.AddHours(18)),
+            DueAt = new DateTimeOffset(DateTime.Today.AddHours(18).AddDays(DateTime.Now.Hour >= 18 ? 1 : 0)),
             Priority = ReminderPriority.Normal,
             RepeatRule = ReminderRepeatRule.Daily,
             Tags = new List<string> { "每日" }

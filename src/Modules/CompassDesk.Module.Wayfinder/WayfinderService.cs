@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using CompassDesk.Contracts.Abstractions;
 using CompassDesk.Contracts.Events;
 using CompassDesk.Contracts.Models;
@@ -17,7 +17,10 @@ public sealed class WayfinderService : IWayfinderService, IWayfinderRegistry
 
     private readonly object _lock = new();
     private readonly List<IWayfinderSource> _sources = new();
-    private List<WayfinderEntry> _liveSnapshot = new();
+    private readonly SemaphoreSlim _rebuildGate = new(1, 1);
+    private readonly SemaphoreSlim _refreshGate = new(1, 1);
+    private sealed record SourceSnapshot(IWayfinderSource Source, IReadOnlyList<WayfinderEntry> Entries);
+    private SourceSnapshot[] _liveSnapshot = Array.Empty<SourceSnapshot>();
     private WayfinderIndexStatus _status = new();
 
     public WayfinderIndexStatus Status
@@ -91,99 +94,130 @@ public sealed class WayfinderService : IWayfinderService, IWayfinderRegistry
 
     public async Task RebuildIndexAsync(CancellationToken ct = default)
     {
+        await _rebuildGate.WaitAsync(ct).ConfigureAwait(false);
         var sw = Stopwatch.StartNew();
-        UpdateStatus(new WayfinderIndexStatus
-        {
-            IsIndexing = true,
-            TotalIndexedEntries = _liveSnapshot.Count,
-            LastIndexedAt = Status.LastIndexedAt
-        });
-
+        var previous = Status;
         try
         {
+            UpdateStatus(new WayfinderIndexStatus
+            {
+                IsIndexing = true,
+                TotalIndexedEntries = previous.TotalIndexedEntries,
+                LastIndexedAt = previous.LastIndexedAt
+            });
             await _fileSource.RebuildAsync(ct).ConfigureAwait(false);
             await _appSource.RefreshAsync(ct).ConfigureAwait(false);
-            var total = await RefreshSnapshotFromSourcesAsync(ct).ConfigureAwait(false);
-
-            sw.Stop();
-            var completedStatus = new WayfinderIndexStatus
-            {
-                IsIndexing = false,
-                TotalIndexedEntries = total,
-                LastIndexedAt = DateTimeOffset.Now,
-                LastDurationMs = sw.ElapsedMilliseconds
-            };
-            UpdateStatus(completedStatus);
-
+            var total = await RefreshSnapshotAsync(sw, ct).ConfigureAwait(false);
             _logger.Information("指路索引重建完成: 共 {Total} 条条目，耗时 {ElapsedMs} ms。", total, sw.ElapsedMilliseconds);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            UpdateStatus(new WayfinderIndexStatus
+            {
+                TotalIndexedEntries = Status.TotalIndexedEntries,
+                LastIndexedAt = previous.LastIndexedAt,
+                LastDurationMs = previous.LastDurationMs,
+                LastError = previous.LastError
+            });
+            throw;
         }
         catch (Exception ex)
         {
-            sw.Stop();
             _logger.Error(ex, "重建指路索引失败。");
             UpdateStatus(new WayfinderIndexStatus
             {
-                IsIndexing = false,
-                TotalIndexedEntries = _liveSnapshot.Count,
-                LastIndexedAt = DateTimeOffset.Now,
+                TotalIndexedEntries = Status.TotalIndexedEntries,
+                LastIndexedAt = previous.LastIndexedAt,
                 LastDurationMs = sw.ElapsedMilliseconds,
                 LastError = ex.Message
             });
+        }
+        finally
+        {
+            _rebuildGate.Release();
+        }
+    }
+
+    // 最差的命中位于堆顶。同分、同标题时保留原索引顺序。
+    private readonly record struct SearchRank(int Score, string Title, int Position) : IComparable<SearchRank>
+    {
+        public int CompareTo(SearchRank other)
+        {
+            int result = Score.CompareTo(other.Score);
+            if (result != 0) return result;
+            result = StringComparer.OrdinalIgnoreCase.Compare(other.Title, Title);
+            return result != 0 ? result : other.Position.CompareTo(Position);
         }
     }
 
     public IReadOnlyList<WayfinderEntry> Search(string query, WayfinderEntryKind? kindFilter = null, int limit = 80)
     {
-        List<WayfinderEntry> snapshot;
+        SourceSnapshot[] snapshot;
         lock (_lock)
         {
-            snapshot = _liveSnapshot.ToList();
+            snapshot = _liveSnapshot;
         }
 
-        // 确保动态来源（提醒/插件/路标）在未完整重建索引时也能即时搜索到
-        var hasDynamic = _sources.Any(s => s.SourceId is not "builtin.files" and not "builtin.apps");
-        if (hasDynamic && snapshot.Count == 0)
+        limit = Math.Max(1, limit);
+        var prepared = new WayfinderScoring.SearchQuery(query);
+        var best = new PriorityQueue<WayfinderEntry, SearchRank>(Math.Min(limit, 128));
+        var position = 0;
+        foreach (var (_, entries) in snapshot)
         {
-            _ = RefreshSnapshotFromSourcesAsync(CancellationToken.None);
+            foreach (var entry in entries)
+            {
+                if (kindFilter.HasValue && entry.Kind != kindFilter.Value) continue;
+                var score = WayfinderScoring.Score(entry, prepared);
+                if (score == 0) continue;
+
+                var rank = new SearchRank(score, entry.Title, position++);
+                if (best.Count < limit)
+                    best.Enqueue(entry, rank);
+                else
+                    best.EnqueueDequeue(entry, rank);
+            }
         }
 
-        IEnumerable<WayfinderEntry> candidates = snapshot;
-        if (kindFilter.HasValue)
+        var results = new WayfinderEntry[best.Count];
+        while (best.TryDequeue(out var entry, out var rank))
         {
-            candidates = candidates.Where(e => e.Kind == kindFilter.Value);
+            results[best.Count] = entry.CloneWithScore(rank.Score);
         }
-
-        var scored = candidates
-            .Select(e => (Entry: e, Score: WayfinderScoring.Score(e, query)))
-            .Where(x => string.IsNullOrWhiteSpace(query) || x.Score > 0)
-            .OrderByDescending(x => x.Score)
-            .ThenBy(x => x.Entry.Title, StringComparer.OrdinalIgnoreCase)
-            .Take(Math.Max(1, limit))
-            .Select(x => x.Entry.CloneWithScore(x.Score))
-            .ToList();
-
-        return scored;
+        return results;
     }
 
     public async Task<bool> OpenEntryAsync(WayfinderEntry entry, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(entry);
 
+        ct.ThrowIfCancellationRequested();
         IWayfinderSource? owner;
+        SourceSnapshot[] previous;
         lock (_lock)
         {
+            previous = _liveSnapshot;
             owner = _sources.FirstOrDefault(s => string.Equals(s.SourceId, entry.SourceId, StringComparison.OrdinalIgnoreCase));
         }
 
-        if (owner is not null && owner.CanExecute(entry))
+        try
         {
-            _logger.Information("通过源 {SourceId} 执行指路条目: {Title}", owner.SourceId, entry.Title);
-            var ok = await owner.ExecuteAsync(entry, ct).ConfigureAwait(false);
-            await RefreshSnapshotFromSourcesAsync(ct).ConfigureAwait(false);
-            return ok;
+            if (owner is not null && owner.CanExecute(entry))
+            {
+                _logger.Information("通过源 {SourceId} 执行指路条目: {Title}", owner.SourceId, entry.Title);
+                var ok = await owner.ExecuteAsync(entry, ct).ConfigureAwait(false);
+                if (ReferenceEquals(previous, Volatile.Read(ref _liveSnapshot)))
+                    await RefreshSnapshotFromSourcesAsync(ct).ConfigureAwait(false);
+                return ok;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            _logger.Error(ex, "执行指路源 {SourceId} 的条目失败。", entry.SourceId);
+            return false;
         }
 
-        if (string.IsNullOrWhiteSpace(entry.TargetPath))
+        if (string.IsNullOrWhiteSpace(entry.TargetPath) ||
+            entry.TargetPath.StartsWith("compassdesk:", StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
@@ -307,43 +341,70 @@ public sealed class WayfinderService : IWayfinderService, IWayfinderRegistry
         return updated;
     }
 
-    public async Task<int> RefreshSnapshotFromSourcesAsync(CancellationToken ct = default)
+    public Task<int> RefreshSnapshotFromSourcesAsync(CancellationToken ct = default) =>
+        RefreshSnapshotAsync(null, ct);
+
+    internal Task<int> RefreshSourceAsync(string sourceId) =>
+        RefreshSnapshotAsync(null, CancellationToken.None, sourceId);
+
+    private async Task<int> RefreshSnapshotAsync(Stopwatch? rebuild, CancellationToken ct, string? changedSourceId = null)
     {
-        List<IWayfinderSource> sources;
-        lock (_lock)
+        await _refreshGate.WaitAsync(ct).ConfigureAwait(false);
+        WayfinderIndexStatus status;
+        try
         {
-            sources = _sources.ToList();
-        }
-
-        var merged = new List<WayfinderEntry>();
-        foreach (var source in sources)
-        {
-            try
+            var sources = GetRegisteredSources();
+            var snapshot = new List<SourceSnapshot>(sources.Count);
+            var previous = _liveSnapshot;
+            var count = 0;
+            foreach (var source in sources)
             {
-                var items = await source.GetEntriesAsync(ct).ConfigureAwait(false);
-                merged.AddRange(items);
+                ct.ThrowIfCancellationRequested();
+                if (changedSourceId is not null && source.SourceId != changedSourceId &&
+                    Array.Find(previous, s => ReferenceEquals(s.Source, source)) is { } cached)
+                {
+                    snapshot.Add(cached);
+                    count += cached.Entries.Count;
+                    continue;
+                }
+
+                try
+                {
+                    var items = await source.GetEntriesAsync(ct).ConfigureAwait(false);
+                    // 文件和应用源整批替换缓存。其他源可能复用列表，先固定其内容。
+                    var entries = source == _fileSource || source == _appSource
+                        ? items : items.Where(e => e is not null).ToArray();
+                    snapshot.Add(new SourceSnapshot(source, entries));
+                    count += entries.Count;
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+                {
+                    _logger.Error(ex, "读取指路源 {SourceId} ({Name}) 失败（已隔离）", source.SourceId, source.DisplayName);
+                }
             }
-            catch (Exception ex)
+
+            ct.ThrowIfCancellationRequested();
+            rebuild?.Stop();
+            lock (_lock)
             {
-                _logger.Error(ex, "读取指路源 {SourceId} ({Name}) 失败（已隔离）", source.SourceId, source.DisplayName);
+                _liveSnapshot = snapshot.ToArray();
+                status = _status = new WayfinderIndexStatus
+                {
+                    IsIndexing = rebuild is null && _status.IsIndexing,
+                    TotalIndexedEntries = count,
+                    LastIndexedAt = rebuild is null ? _status.LastIndexedAt ?? DateTimeOffset.Now : DateTimeOffset.Now,
+                    LastDurationMs = rebuild?.ElapsedMilliseconds ?? _status.LastDurationMs,
+                    LastError = rebuild is null ? _status.LastError : null
+                };
             }
         }
-
-        lock (_lock)
+        finally
         {
-            _liveSnapshot = merged;
-            _status = new WayfinderIndexStatus
-            {
-                IsIndexing = _status.IsIndexing,
-                TotalIndexedEntries = merged.Count,
-                LastIndexedAt = _status.LastIndexedAt ?? DateTimeOffset.Now,
-                LastDurationMs = _status.LastDurationMs,
-                LastError = _status.LastError
-            };
+            _refreshGate.Release();
         }
 
-        _eventBus.Publish(new WayfinderIndexUpdatedEvent(Status));
-        return merged.Count;
+        _eventBus.Publish(new WayfinderIndexUpdatedEvent(status));
+        return status.TotalIndexedEntries;
     }
 
     private void UpdateStatus(WayfinderIndexStatus status)

@@ -12,7 +12,44 @@
         Width="1220" Height="780" MinWidth="960" MinHeight="620"
         WindowStartupLocation="CenterScreen"
         KeyDown="MainWindow_OnKeyDown">
+  <WindowChrome.WindowChrome>
+    <WindowChrome ResizeBorderThickness="6"
+                  GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" />
+  </WindowChrome.WindowChrome>
   <Window.Resources>
+    <Style x:Key="CaptionButtonStyle" TargetType="Button">
+      <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True" />
+      <Setter Property="Width" Value="46" />
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border Background="{TemplateBinding Background}">
+              <TextBlock Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
+          <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        </DataTrigger>
+        <Trigger Property="IsMouseOver" Value="True">
+          <Setter Property="Background" Value="{DynamicResource CardHoverBrush}" />
+          <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Trigger>
+        <Trigger Property="IsPressed" Value="True">
+          <Setter Property="Background" Value="{DynamicResource BorderBrushSubtle}" />
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+
     <DataTemplate DataType="{x:Type vm:OverviewViewModel}">
       <views:OverviewView />
     </DataTemplate>
@@ -42,100 +79,117 @@
     </DataTemplate>
   </Window.Resources>
 
-  <Grid>
+  <Grid x:Name="WindowContent">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="204" />
       <ColumnDefinition Width="*" />
     </Grid.ColumnDefinitions>
 
-    <!-- 左侧极简导航栏（无分割线、无快捷键提示卡） -->
-    <Border Grid.Column="0" Background="{DynamicResource SidebarBgBrush}" BorderThickness="0" Padding="14,18">
-      <DockPanel>
-        <StackPanel DockPanel.Dock="Top" Margin="10,0,0,22" Orientation="Horizontal">
-          <Image Source="Assets/CompassDesk.ico" Width="18" Height="18" Margin="0,0,8,0"
-                 RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center" />
-          <TextBlock Text="CompassDesk" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
-          <TextBlock Text="{Binding VersionShort}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="6,2,0,0" VerticalAlignment="Center" />
-        </StackPanel>
+    <Border Background="{DynamicResource SidebarBgBrush}" Padding="24,0,0,0">
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <Image Source="Assets/CompassDesk.ico" Width="18" Height="18" Margin="0,0,8,0"
+               RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center" />
+        <TextBlock FontSize="16" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center">
+          <Run Text="CompassDesk" FontWeight="SemiBold" />
+          <Run Text="{Binding VersionShort, Mode=OneTime}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+        </TextBlock>
+      </StackPanel>
+    </Border>
+    <Border x:Name="TitleBar" Grid.Column="1" Height="48" Background="{DynamicResource HeaderBgBrush}">
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" UseLayoutRounding="True">
+        <Button Style="{StaticResource CaptionButtonStyle}" Content="&#xE921;" Click="MinimizeWindow"
+                ToolTip="{Binding [main.minimize], Source={x:Static loc:Loc.Instance}}" />
+        <Button Click="ToggleMaximize">
+          <Button.Style>
+            <Style TargetType="Button" BasedOn="{StaticResource CaptionButtonStyle}">
+              <Setter Property="Content" Value="&#xE922;" />
+              <Setter Property="ToolTip" Value="{Binding [main.maximize], Source={x:Static loc:Loc.Instance}}" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
+                  <Setter Property="Content" Value="&#xE923;" />
+                  <Setter Property="ToolTip" Value="{Binding [main.restore], Source={x:Static loc:Loc.Instance}}" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </Button.Style>
+        </Button>
+        <Button Content="&#xE8BB;" Click="CloseWindow" ToolTip="{Binding [common.close], Source={x:Static loc:Loc.Instance}}">
+          <Button.Style>
+            <Style TargetType="Button" BasedOn="{StaticResource CaptionButtonStyle}">
+              <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter Property="Background" Value="#C42B1C" />
+                  <Setter Property="Foreground" Value="White" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter Property="Background" Value="#A82317" />
+                </Trigger>
+              </Style.Triggers>
+            </Style>
+          </Button.Style>
+        </Button>
+      </StackPanel>
+    </Border>
+    <TextBox x:Name="QuickSearchBox" Grid.ColumnSpan="2" Margin="230,0" MaxWidth="560"
+             VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True"
+             Text="{Binding QuickSearchText, UpdateSourceTrigger=PropertyChanged}"
+             Tag="{Binding [main.searchPlaceholder], Source={x:Static loc:Loc.Instance}}"
+             Style="{StaticResource ModernTextBoxStyle}"
+             KeyDown="QuickSearchBox_OnKeyDown" />
+    <Border x:Name="CaptionResizeEdges" Grid.Column="1" BorderBrush="Transparent" BorderThickness="0,6,6,0" />
 
-        <ItemsControl ItemsSource="{Binding NavigationZones}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate>
-              <Button Command="{Binding DataContext.SelectZoneCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                      CommandParameter="{Binding}"
-                      Margin="0,0,0,2">
-                <Button.Style>
-                  <Style TargetType="Button" BasedOn="{StaticResource NavButtonStyle}">
-                    <Style.Triggers>
-                      <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                        <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-                        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-                        <Setter Property="FontWeight" Value="SemiBold" />
-                      </DataTrigger>
-                    </Style.Triggers>
-                  </Style>
-                </Button.Style>
-                <StackPanel Orientation="Horizontal">
-                  <TextBlock Text="{Binding IconGlyph}"
-                             FontFamily="Segoe MDL2 Assets"
-                             FontSize="13.5"
-                             Width="18"
-                             Margin="0,0,10,0"
-                             VerticalAlignment="Center"
-                             Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                  <TextBlock Text="{Binding DisplayName}"
-                             FontSize="13"
-                             VerticalAlignment="Center"
-                             Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                </StackPanel>
-              </Button>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </DockPanel>
+    <!-- 左侧导航栏 -->
+    <Border Grid.Row="1" Background="{DynamicResource SidebarBgBrush}" Padding="14,10,14,18">
+      <ItemsControl ItemsSource="{Binding NavigationZones}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Button Command="{Binding DataContext.SelectZoneCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                    CommandParameter="{Binding}"
+                    Margin="0,0,0,2">
+              <Button.Style>
+                <Style TargetType="Button" BasedOn="{StaticResource NavButtonStyle}">
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                      <Setter Property="FontWeight" Value="SemiBold" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Button.Style>
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{Binding IconGlyph}"
+                           FontFamily="Segoe MDL2 Assets"
+                           FontSize="13.5"
+                           Width="18"
+                           Margin="0,0,10,0"
+                           VerticalAlignment="Center"
+                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                <TextBlock Text="{Binding DisplayName}"
+                           FontSize="13"
+                           VerticalAlignment="Center"
+                           Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+              </StackPanel>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
     </Border>
 
-    <!-- 右侧主工作区（顶栏无缝融入背景，底边栏已移至总览） -->
-    <Grid Grid.Column="1" Background="{DynamicResource AppBgBrush}">
+    <!-- 右侧主工作区 -->
+    <Grid Grid.Row="1" Grid.Column="1" Background="{DynamicResource AppBgBrush}">
       <Grid.RowDefinitions>
-        <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
         <RowDefinition Height="*" />
       </Grid.RowDefinitions>
 
-      <!-- 顶部全局搜索与实时系统状态（无分割线） -->
-      <Grid Grid.Row="0" Margin="26,18,26,8">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="Auto" />
-        </Grid.ColumnDefinitions>
-        <TextBox x:Name="QuickSearchBox" Grid.Column="0"
-                 Text="{Binding QuickSearchText, UpdateSourceTrigger=PropertyChanged}"
-                 Tag="{Binding [main.searchPlaceholder], Source={x:Static loc:Loc.Instance}}"
-                 Style="{StaticResource ModernTextBoxStyle}"
-                 KeyDown="QuickSearchBox_OnKeyDown"
-                 MaxWidth="560"
-                 HorizontalAlignment="Stretch" />
-        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0,0,0">
-          <TextBlock Text="{Binding CpuMonitorText}" FontSize="12"
-                     Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-          <TextBlock Text="·" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
-                     Margin="8,0" VerticalAlignment="Center" />
-          <Button Content="{Binding MemoryMonitorText}"
-                  Style="{StaticResource HoverLinkButtonStyle}"
-                  FontSize="12" Padding="2,1" VerticalAlignment="Center"
-                  Command="{Binding CleanMemoryCommand}"
-                  ToolTip="{Binding [sysmon.memTooltip], Source={x:Static loc:Loc.Instance}}" />
-          <TextBlock Text="·" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
-                     Margin="8,0" VerticalAlignment="Center" />
-          <TextBlock Text="{Binding GpuMonitorText}" FontSize="12"
-                     Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-        </StackPanel>
-      </Grid>
-
       <!-- 到期提醒横幅 -->
-      <Border Grid.Row="1" Background="{DynamicResource WarningSoftBrush}"
-              CornerRadius="6" Margin="26,4,26,0" Padding="14,8"
+      <Border Background="{DynamicResource WarningSoftBrush}"
+              CornerRadius="6" Margin="26,12,26,0" Padding="14,8"
               Visibility="{Binding HasAlertBanner, Converter={StaticResource BoolToVis}}">
         <Grid>
           <Grid.ColumnDefinitions>
@@ -155,7 +209,7 @@
       </Border>
 
       <!-- 当前模块内容区域 -->
-      <ContentControl Grid.Row="2" Content="{Binding CurrentZoneViewModel}" Margin="26,12,26,20" />
+      <ContentControl Grid.Row="1" Content="{Binding CurrentZoneViewModel}" Margin="26,12,26,20" />
     </Grid>
   </Grid>
 </Window>

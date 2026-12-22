@@ -249,10 +249,6 @@ public sealed class SettingsViewModel : ObservableObject
             {
                 var enable = info.State == PluginLoadState.Disabled;
                 await _host.PluginHost.SetPluginEnabledAsync(info.Manifest.Id, enable);
-                if (_host.WayfinderService is not null)
-                {
-                    await _host.WayfinderService.RefreshSnapshotFromSourcesAsync();
-                }
                 RefreshPlugins();
                 var localizedName = Loc.PluginName(info.Manifest.Id, info.Manifest.Name);
                 StatusMessage = Loc.F(enable ? "settings.msg.pluginEnabled" : "settings.msg.pluginDisabled", localizedName);
@@ -267,10 +263,6 @@ public sealed class SettingsViewModel : ObservableObject
                 return;
             }
             await _host.PluginHost.ReloadAllAsync();
-            if (_host.WayfinderService is not null)
-            {
-                await _host.WayfinderService.RefreshSnapshotFromSourcesAsync();
-            }
             RefreshPlugins();
             StatusMessage = Loc.F("settings.msg.pluginsReloaded", PluginRows.Count);
         });

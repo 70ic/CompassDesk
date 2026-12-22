@@ -29,13 +29,13 @@ public sealed class OverviewViewModel : ObservableObject
     private readonly Action<string> _navigateToModule;
     private readonly Action<WayfinderEntry> _openWayfinderEntry;
 
+    private DateTime _focusStatsDate;
     private string _focusSummary = "未开始";
     private string _focusSubtext = "";
     private int _pendingReminderCount;
     private int _todayFocusMinutes;
     private int _indexedCount;
     private int _loadedPluginCount;
-    private string _runtimeStatusSummary = string.Empty;
     private string _versionStatusLabel = $"{AppMetadata.ProductName} {AppMetadata.DisplayVersion}";
     private string _modulesStatusLabel = "模块 0/0";
     private string _remindersStatusLabel = "待办 0";
@@ -53,7 +53,7 @@ public sealed class OverviewViewModel : ObservableObject
     public int TodayFocusMinutes { get => _todayFocusMinutes; set => SetProperty(ref _todayFocusMinutes, value); }
     public int IndexedCount { get => _indexedCount; set => SetProperty(ref _indexedCount, value); }
     public int LoadedPluginCount { get => _loadedPluginCount; set => SetProperty(ref _loadedPluginCount, value); }
-    public string RuntimeStatusSummary { get => _runtimeStatusSummary; set => SetProperty(ref _runtimeStatusSummary, value); }
+    public string RuntimeStatusSummary => $"{VersionStatusLabel}  ·  {ModulesStatusLabel}  ·  {RemindersStatusLabel}  ·  {WayfinderStatusLabel}  ·  {PluginsStatusLabel}  ·  {LogStatusLabel}";
     public string VersionStatusLabel { get => _versionStatusLabel; set => SetProperty(ref _versionStatusLabel, value); }
     public string ModulesStatusLabel { get => _modulesStatusLabel; set => SetProperty(ref _modulesStatusLabel, value); }
     public string RemindersStatusLabel { get => _remindersStatusLabel; set => SetProperty(ref _remindersStatusLabel, value); }
@@ -131,27 +131,56 @@ public sealed class OverviewViewModel : ObservableObject
                 });
             }
         });
-
-        Refresh();
     }
 
     public void Refresh()
     {
+        RefreshReminders();
+        RefreshWayfinder();
+        RefreshPlugins();
+
+        if (_host.ModuleManager.IsModuleRunning("module.focus") && _host.FocusService is { } focus)
+        {
+            ApplyFocusSnapshot(focus.CurrentSnapshot);
+            TodayFocusMinutes = focus.GetTodayTotalMinutes();
+        }
+        else
+        {
+            FocusSummary = Loc.T("overview.focus.disabled");
+            FocusSubtext = "module.focus";
+            TodayFocusMinutes = 0;
+        }
+
+        var modules = _host.ModuleManager.GetAllModules();
+        var running = modules.Count(m => m.State == ModuleLifecycleState.Running);
+        ModulesStatusLabel = Loc.F("overview.status.modules", running, modules.Count);
+        RefreshLogLevel();
+    }
+
+    public void RefreshReminders()
+    {
         UpcomingReminders.Clear();
         if (_host.ModuleManager.IsModuleRunning("module.reminders") && _host.ReminderService is not null)
         {
-            var pending = _host.ReminderService.GetAll().Where(r => !r.IsCompleted).ToList();
-            PendingReminderCount = pending.Count;
-            foreach (var item in pending.Take(5))
+            int pending = 0;
+            foreach (var item in _host.ReminderService.GetAll())
             {
-                UpcomingReminders.Add(item);
+                if (item.IsCompleted) continue;
+                if (++pending <= 5) UpcomingReminders.Add(item);
             }
+            PendingReminderCount = pending;
         }
         else
         {
             PendingReminderCount = 0;
         }
 
+        RemindersStatusLabel = Loc.F("overview.status.reminders", PendingReminderCount);
+        OnPropertyChanged(nameof(RuntimeStatusSummary));
+    }
+
+    public void RefreshWayfinder()
+    {
         PinnedWaypoints.Clear();
         if (_host.ModuleManager.IsModuleRunning("module.wayfinder") && _host.WayfinderService is not null)
         {
@@ -166,6 +195,12 @@ public sealed class OverviewViewModel : ObservableObject
             IndexedCount = 0;
         }
 
+        WayfinderStatusLabel = Loc.F("overview.status.wayfinder", IndexedCount);
+        OnPropertyChanged(nameof(RuntimeStatusSummary));
+    }
+
+    public void RefreshPlugins()
+    {
         PluginHighlights.Clear();
         foreach (var c in _host.ZoneContributions.GetContributions().Take(4))
         {
@@ -173,39 +208,35 @@ public sealed class OverviewViewModel : ObservableObject
         }
         LoadedPluginCount = _host.PluginHost.Plugins.Count(p => p.State == PluginLoadState.Loaded);
 
-        if (_host.ModuleManager.IsModuleRunning("module.focus") && _host.FocusService is not null)
-        {
-            var snap = _host.FocusService.CurrentSnapshot;
-            FocusSummary = snap.Phase switch
-            {
-                FocusPhase.Focusing => Loc.F("overview.focus.focusing", $"{snap.Remaining:mm\\:ss}"),
-                FocusPhase.Paused => Loc.F("overview.focus.paused", $"{snap.Remaining:mm\\:ss}"),
-                FocusPhase.ShortBreak => Loc.F("overview.focus.shortBreak", $"{snap.Remaining:mm\\:ss}"),
-                FocusPhase.LongBreak => Loc.F("overview.focus.longBreak", $"{snap.Remaining:mm\\:ss}"),
-                _ => Loc.T("overview.focus.ready")
-            };
-            var presetLabel = Loc.PresetName(snap.ActivePreset);
-            FocusSubtext = snap.Phase == FocusPhase.Idle
-                ? presetLabel
-                : $"{presetLabel} · {Loc.T(snap.SuppressReminderPopups ? "overview.focus.dndOn" : "overview.focus.dndOff")}";
-            TodayFocusMinutes = _host.FocusService.GetTodayTotalMinutes();
-        }
-        else
-        {
-            FocusSummary = Loc.T("overview.focus.disabled");
-            FocusSubtext = "module.focus";
-            TodayFocusMinutes = 0;
-        }
-
-        var modules = _host.ModuleManager.GetAllModules();
-        var running = modules.Count(m => m.State == ModuleLifecycleState.Running);
-        var logLevel = _host.Diagnostics.GetMinimumLevel();
-        VersionStatusLabel = $"{AppMetadata.ProductName} {AppMetadata.DisplayVersion}";
-        ModulesStatusLabel = Loc.F("overview.status.modules", running, modules.Count);
-        RemindersStatusLabel = Loc.F("overview.status.reminders", PendingReminderCount);
-        WayfinderStatusLabel = Loc.F("overview.status.wayfinder", IndexedCount);
         PluginsStatusLabel = Loc.F("overview.status.plugins", LoadedPluginCount);
-        LogStatusLabel = Loc.F("overview.status.log", logLevel);
-        RuntimeStatusSummary = $"{VersionStatusLabel}  ·  {ModulesStatusLabel}  ·  {RemindersStatusLabel}  ·  {WayfinderStatusLabel}  ·  {PluginsStatusLabel}  ·  {LogStatusLabel}";
+        OnPropertyChanged(nameof(RuntimeStatusSummary));
+    }
+
+    public void ApplyFocusSnapshot(FocusSnapshot snap)
+    {
+        if (_focusStatsDate != DateTime.Today)
+        {
+            _focusStatsDate = DateTime.Today;
+            TodayFocusMinutes = _host.FocusService?.GetTodayTotalMinutes() ?? 0;
+        }
+        var remaining = FocusViewModel.FormatRemaining(snap.Remaining);
+        FocusSummary = snap.Phase switch
+        {
+            FocusPhase.Focusing => Loc.F("overview.focus.focusing", remaining),
+            FocusPhase.Paused => Loc.F("overview.focus.paused", remaining),
+            FocusPhase.ShortBreak => Loc.F("overview.focus.shortBreak", remaining),
+            FocusPhase.LongBreak => Loc.F("overview.focus.longBreak", remaining),
+            _ => Loc.T("overview.focus.ready")
+        };
+        var presetLabel = Loc.PresetName(snap.ActivePreset);
+        FocusSubtext = snap.Phase == FocusPhase.Idle
+            ? presetLabel
+            : $"{presetLabel} · {Loc.T(snap.SuppressReminderPopups ? "overview.focus.dndOn" : "overview.focus.dndOff")}";
+    }
+
+    public void RefreshLogLevel()
+    {
+        LogStatusLabel = Loc.F("overview.status.log", _host.Diagnostics.GetMinimumLevel());
+        OnPropertyChanged(nameof(RuntimeStatusSummary));
     }
 }

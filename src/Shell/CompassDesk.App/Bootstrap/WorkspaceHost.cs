@@ -1,7 +1,9 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using CompassDesk.Contracts;
 using CompassDesk.Contracts.Abstractions;
+using CompassDesk.Contracts.Events;
 using CompassDesk.Contracts.Models;
 using CompassDesk.Core.Config;
 using CompassDesk.Core.Events;
@@ -78,6 +80,14 @@ public sealed class ShellCoreModule : IWorkspaceModule
 /// </summary>
 public sealed class WorkspaceHost : IAsyncDisposable
 {
+    private readonly CancellationTokenSource _shutdown = new();
+    private readonly IDisposable _alertSubscription;
+    private Task _initialIndex = Task.CompletedTask;
+    private int _disposed;
+
+    internal ConcurrentQueue<ReminderTriggeredEvent> PendingAlerts { get; } = new();
+    internal event Action? AlertQueued;
+
     public string BaseDirectory { get; }
     public string DataDirectory { get; }
     public string LogDirectory { get; }
@@ -117,6 +127,12 @@ public sealed class WorkspaceHost : IAsyncDisposable
         HostLogger = Diagnostics.CreateZoneLogger("Host");
         Services = new ServiceRegistry(Diagnostics.CreateZoneLogger("Kernel"));
         EventBus = new InProcessEventBus(Diagnostics.CreateZoneLogger("EventBus"));
+        // 调度器可能在窗口创建之前就发现到期提醒。
+        _alertSubscription = EventBus.Subscribe<ReminderTriggeredEvent>(evt =>
+        {
+            PendingAlerts.Enqueue(evt);
+            AlertQueued?.Invoke();
+        });
         ConfigService = new WorkspaceConfigService(DataDirectory, EventBus, Diagnostics.CreateZoneLogger("Config"));
         Localization = new LocalizationService(TranslateDirectory, EventBus, Diagnostics.CreateZoneLogger("Localization"));
         ZoneContributions = new ZoneContributionRegistry(Diagnostics.CreateZoneLogger("Plugins"));
@@ -162,9 +178,10 @@ public sealed class WorkspaceHost : IAsyncDisposable
             new[] { "PluginBrowser", "TutorialLauncher" },
             customHealthCheck: () =>
             {
-                var loaded = PluginHost.Plugins.Count(p => p.State == PluginLoadState.Loaded);
-                var failed = PluginHost.Plugins.Count(p => p.State == PluginLoadState.Failed);
-                var disabled = PluginHost.Plugins.Count(p => p.State == PluginLoadState.Disabled);
+                var plugins = PluginHost.Plugins;
+                var loaded = plugins.Count(p => p.State == PluginLoadState.Loaded);
+                var failed = plugins.Count(p => p.State == PluginLoadState.Failed);
+                var disabled = plugins.Count(p => p.State == PluginLoadState.Disabled);
                 return Task.FromResult(new ModuleHealthReport
                 {
                     ModuleId = "module.plugins",
@@ -193,8 +210,9 @@ public sealed class WorkspaceHost : IAsyncDisposable
         HostLogger.Information("[Stage 1/3] 正在启动 {Product} {Version} 本体核心 ...", AppMetadata.ProductName, AppMetadata.DisplayVersion);
 
         await ConfigService.LoadAsync(ct).ConfigureAwait(false);
-        Localization.SetLanguage(ConfigService.Current.Language);
-        Diagnostics.SetMinimumLevel(ConfigService.Current.MinimumLogLevel);
+        var config = ConfigService.Current;
+        Localization.SetLanguage(config.Language);
+        Diagnostics.SetMinimumLevel(config.MinimumLogLevel);
 
         // Stage 1: 启动本体核心模块
         await ModuleManager.BootPendingModulesAsync(ct).ConfigureAwait(false);
@@ -208,13 +226,16 @@ public sealed class WorkspaceHost : IAsyncDisposable
 
         await ModuleManager.CheckAllHealthAsync(ct).ConfigureAwait(false);
 
-        if (runInitialIndexRebuild && ModuleManager.IsModuleRunning("module.wayfinder") && WayfinderService is not null)
+        if (runInitialIndexRebuild && ModuleManager.IsModuleRunning("module.wayfinder") && WayfinderService is { } wayfinder)
         {
-            _ = Task.Run(async () =>
+            _initialIndex = Task.Run(async () =>
             {
                 try
                 {
-                    await WayfinderService.RebuildIndexAsync(CancellationToken.None).ConfigureAwait(false);
+                    await wayfinder.RebuildIndexAsync(_shutdown.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (_shutdown.IsCancellationRequested)
+                {
                 }
                 catch (Exception ex)
                 {
@@ -240,8 +261,10 @@ public sealed class WorkspaceHost : IAsyncDisposable
     {
         var cfg = ConfigService.Current;
         var modules = ModuleManager.GetAllModules();
-        var builtIns = PluginHost.Plugins.Where(p => p.Tier == PluginTier.BuiltInModule).ToList();
-        var users = PluginHost.Plugins.Where(p => p.Tier != PluginTier.BuiltInModule).ToList();
+        var reminders = ReminderService?.GetAll();
+        var plugins = PluginHost.Plugins;
+        var builtIns = plugins.Where(p => p.Tier == PluginTier.BuiltInModule).ToList();
+        var users = plugins.Where(p => p.Tier != PluginTier.BuiltInModule).ToList();
 
         return string.Join(Environment.NewLine, new[]
         {
@@ -253,7 +276,7 @@ public sealed class WorkspaceHost : IAsyncDisposable
             $"Stage 2 本体模块包: 已加载 {builtIns.Count(p => p.State == PluginLoadState.Loaded)} / {builtIns.Count}",
             $"Stage 3 用户扩展包: 已加载 {users.Count(p => p.State == PluginLoadState.Loaded)} | 禁用 {users.Count(p => p.State == PluginLoadState.Disabled)} | 失败 {users.Count(p => p.State == PluginLoadState.Failed)}",
             $"已注册服务: {string.Join(", ", Services.GetRegisteredServiceNames())}",
-            $"待办提醒: {ReminderService?.GetAll().Count(r => !r.IsCompleted) ?? 0} / 总数 {ReminderService?.GetAll().Count ?? 0}",
+            $"待办提醒: {reminders?.Count(r => !r.IsCompleted) ?? 0} / 总数 {reminders?.Count ?? 0}",
             $"今日专注: {FocusService?.GetTodayTotalMinutes() ?? 0} 分钟 ({FocusService?.GetTodaySessionCount() ?? 0} 轮)",
             $"指路索引: {WayfinderService?.Status.TotalIndexedEntries ?? 0} 条 | 索引源 {WayfinderService?.GetRegisteredSources().Count ?? 0} 个"
         });
@@ -261,6 +284,11 @@ public sealed class WorkspaceHost : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        _alertSubscription.Dispose();
+        _shutdown.Cancel();
+        await _initialIndex.ConfigureAwait(false);
+        _shutdown.Dispose();
         HostLogger.Information("正在关闭 {Product} {Version} ...", AppMetadata.ProductName, AppMetadata.DisplayVersion);
         await ModuleManager.ShutdownAllAsync().ConfigureAwait(false);
         await PluginHost.ShutdownAsync().ConfigureAwait(false);

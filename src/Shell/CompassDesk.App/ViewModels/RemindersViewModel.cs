@@ -30,7 +30,7 @@ public sealed class RemindersViewModel : ObservableObject
 
     private string _newTitle = string.Empty;
     private string _newDescription = string.Empty;
-    private DateTime _newDate = DateTime.Today;
+    private DateTime _newDate = DateTime.Now.AddHours(1).Date;
     private string _newTime = DateTime.Now.AddHours(1).ToString("HH:mm");
     private string _newTags = string.Empty;
     private string _filterKey = "Pending";
@@ -105,10 +105,6 @@ public sealed class RemindersViewModel : ObservableObject
             if (param is ReminderItem item && _host.ReminderService is not null)
             {
                 await _host.ReminderService.ToggleCompleteAsync(item.Id);
-                if (_host.WayfinderService is not null)
-                {
-                    await _host.WayfinderService.RefreshSnapshotFromSourcesAsync();
-                }
             }
         });
         SnoozeCommand = new AsyncRelayCommand(async param =>
@@ -124,16 +120,11 @@ public sealed class RemindersViewModel : ObservableObject
             if (param is ReminderItem item && _host.ReminderService is not null)
             {
                 await _host.ReminderService.DeleteAsync(item.Id);
-                if (_host.WayfinderService is not null)
-                {
-                    await _host.WayfinderService.RefreshSnapshotFromSourcesAsync();
-                }
                 StatusMessage = Loc.F("reminders.msg.deleted", item.Title);
             }
         });
 
         RebuildOptions();
-        Refresh();
     }
 
     public void RefreshLanguage()
@@ -207,11 +198,6 @@ public sealed class RemindersViewModel : ObservableObject
             _repeatRule,
             _priority,
             tags);
-
-        if (_host.WayfinderService is not null)
-        {
-            await _host.WayfinderService.RefreshSnapshotFromSourcesAsync();
-        }
 
         NewTitle = string.Empty;
         NewDescription = string.Empty;

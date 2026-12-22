@@ -7,9 +7,20 @@ namespace CompassDesk.Module.Wayfinder;
 /// </summary>
 public static class WayfinderScoring
 {
-    public static int Score(WayfinderEntry entry, string? query)
+    public static int Score(WayfinderEntry entry, string? query) => Score(entry, new SearchQuery(query));
+
+    internal readonly struct SearchQuery(string? query)
     {
-        if (string.IsNullOrWhiteSpace(query))
+        public string Text { get; } = query?.Trim() ?? string.Empty;
+        public string[] Tokens { get; } = query?.Contains(' ') == true
+            ? query.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            : Array.Empty<string>();
+    }
+
+    internal static int Score(WayfinderEntry entry, in SearchQuery query)
+    {
+        var trimmed = query.Text;
+        if (trimmed.Length == 0)
         {
             return entry.Kind switch
             {
@@ -23,14 +34,11 @@ public static class WayfinderScoring
             };
         }
 
-        var trimmed = query.Trim();
-        var tokens = trimmed.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-
         var title = entry.Title ?? string.Empty;
         var path = entry.TargetPath ?? string.Empty;
         var note = entry.GuideNote ?? string.Empty;
         var category = entry.Category ?? string.Empty;
-        var keywords = entry.Keywords ?? new List<string>();
+        var keywords = entry.Keywords;
 
         int score = 0;
 
@@ -47,13 +55,22 @@ public static class WayfinderScoring
             score += 450;
         }
 
-        if (keywords.Any(k => string.Equals(k, trimmed, StringComparison.OrdinalIgnoreCase)))
+        if (keywords is not null)
         {
-            score += 400;
-        }
-        else if (keywords.Any(k => k.Contains(trimmed, StringComparison.OrdinalIgnoreCase)))
-        {
-            score += 280;
+            var keywordScore = 0;
+            foreach (var keyword in keywords)
+            {
+                if (string.Equals(keyword, trimmed, StringComparison.OrdinalIgnoreCase))
+                {
+                    keywordScore = 400;
+                    break;
+                }
+                if (keywordScore == 0 && keyword?.Contains(trimmed, StringComparison.OrdinalIgnoreCase) == true)
+                {
+                    keywordScore = 280;
+                }
+            }
+            score += keywordScore;
         }
 
         if (path.Contains(trimmed, StringComparison.OrdinalIgnoreCase) ||
@@ -63,21 +80,37 @@ public static class WayfinderScoring
             score += 180;
         }
 
-        if (tokens.Length > 1)
+        if (query.Tokens.Length > 1)
         {
-            var searchable = string.Join(' ', title, category, path, note, string.Join(' ', keywords));
-            if (tokens.All(t => searchable.Contains(t, StringComparison.OrdinalIgnoreCase)))
+            // 词中没有空格，逐字段查找与拼接所有字段再查找等价。
+            foreach (var token in query.Tokens)
             {
-                score += 350;
+                if (!title.Contains(token, StringComparison.OrdinalIgnoreCase) &&
+                    !category.Contains(token, StringComparison.OrdinalIgnoreCase) &&
+                    !path.Contains(token, StringComparison.OrdinalIgnoreCase) &&
+                    !note.Contains(token, StringComparison.OrdinalIgnoreCase) &&
+                    !ContainsKeyword(keywords, token))
+                {
+                    return WithWaypointBonus(entry, score);
+                }
             }
+            score += 350;
         }
 
-        if (score > 0 && entry.Kind == WayfinderEntryKind.Waypoint)
+        return WithWaypointBonus(entry, score);
+    }
+
+    private static int WithWaypointBonus(WayfinderEntry entry, int score) =>
+        score > 0 && entry.Kind == WayfinderEntryKind.Waypoint ? score + 40 : score;
+
+    private static bool ContainsKeyword(List<string>? keywords, string token)
+    {
+        if (keywords is null) return false;
+        foreach (var keyword in keywords)
         {
-            score += 40;
+            if (keyword?.Contains(token, StringComparison.OrdinalIgnoreCase) == true) return true;
         }
-
-        return score;
+        return false;
     }
 
     public static string BuildBreadcrumb(string targetPath)
@@ -92,8 +125,7 @@ public static class WayfinderScoring
             return targetPath.Replace("://", " › ").Replace('/', '›');
         }
 
-        var parts = targetPath
-            .Split(new[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var parts = targetPath.Split(PathSeparators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
         if (parts.Length <= 6)
         {
@@ -102,4 +134,6 @@ public static class WayfinderScoring
 
         return $"{parts[0]} › {parts[1]} › … › {parts[^2]} › {parts[^1]}";
     }
+
+    private static readonly char[] PathSeparators = { '\\', '/' };
 }

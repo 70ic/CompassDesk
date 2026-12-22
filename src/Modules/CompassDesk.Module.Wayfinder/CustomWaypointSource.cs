@@ -1,4 +1,4 @@
-﻿using CompassDesk.Contracts.Abstractions;
+using CompassDesk.Contracts.Abstractions;
 using CompassDesk.Contracts.Models;
 using CompassDesk.Contracts.Storage;
 using Serilog;
@@ -31,6 +31,11 @@ public sealed class CustomWaypointSource : IWayfinderSource
         try
         {
             var loaded = await JsonFileStore.LoadAsync<List<CustomWaypoint>>(_storagePath, ct).ConfigureAwait(false);
+            loaded?.RemoveAll(w => w is null);
+            if (loaded is not null)
+            {
+                foreach (var waypoint in loaded) waypoint.Keywords ??= new();
+            }
             if (loaded is null)
             {
                 loaded = CreateInitialWaypoints();
@@ -50,7 +55,7 @@ public sealed class CustomWaypointSource : IWayfinderSource
                 _logger.Information("已加载 {Count} 个自定义路标。", loaded.Count);
             }
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             _logger.Error(ex, "读取自定义路标文件失败: {Path}", _storagePath);
             lock (_lock)

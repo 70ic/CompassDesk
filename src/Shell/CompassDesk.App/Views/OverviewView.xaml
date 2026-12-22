@@ -10,7 +10,25 @@
 
     <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
       <StackPanel Margin="0,0,4,12">
-        <TextBlock Text="{Binding [overview.title], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,18" />
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,18">
+          <TextBlock Text="{Binding [overview.title], Source={x:Static loc:Loc.Instance}}"
+                     Style="{StaticResource SectionTitleStyle}" VerticalAlignment="Center" />
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0"
+                      DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}">
+            <TextBlock Text="{Binding CpuMonitorText}" FontSize="12" MinWidth="62"
+                       Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+            <TextBlock Text="·" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
+                       Margin="4,0" VerticalAlignment="Center" />
+            <Button Content="{Binding MemoryMonitorText}" Command="{Binding CleanMemoryCommand}"
+                    Style="{StaticResource HoverLinkButtonStyle}" MinWidth="69"
+                    FontSize="12" Padding="2,1" VerticalAlignment="Center"
+                    ToolTip="{Binding [sysmon.memTooltip], Source={x:Static loc:Loc.Instance}}" />
+            <TextBlock Text="·" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
+                       Margin="4,0" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding GpuMonitorText}" FontSize="12" MinWidth="63" TextAlignment="Center"
+                       Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+          </StackPanel>
+        </StackPanel>
 
       <!-- 顶部精简指标条（悬浮高亮可点击） -->
       <UniformGrid Columns="4" Margin="0,0,0,22">
@@ -209,7 +227,7 @@
     </ScrollViewer>
 
     <!-- 总览底部状态导航（无独立背景栏，纯文字悬浮高亮，点击跳转） -->
-    <WrapPanel Grid.Row="1" Margin="2,10,0,0" VerticalAlignment="Center">
+    <WrapPanel Grid.Row="1" Margin="0,10,2,0" HorizontalAlignment="Right" VerticalAlignment="Bottom">
       <Button Content="{Binding VersionStatusLabel}" Style="{StaticResource SubtleStatusLinkButtonStyle}"
               Command="{Binding NavigateZoneCommand}" CommandParameter="module.settings" />
       <TextBlock Text="·" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="5,0" FontSize="12" />

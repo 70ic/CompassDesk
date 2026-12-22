@@ -36,7 +36,7 @@
           <ColumnDefinition Width="8" />
           <ColumnDefinition Width="136" />
         </Grid.ColumnDefinitions>
-        <TextBox Grid.Column="0" Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}"
+        <TextBox Grid.Column="0" Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged, Delay=120}"
                  Tag="{Binding [wayfinder.placeholder.search], Source={x:Static loc:Loc.Instance}}"
                  Style="{StaticResource ModernTextBoxStyle}" />
         <ComboBox Grid.Column="2" ItemsSource="{Binding KindFilters}" SelectedItem="{Binding SelectedFilter}"

@@ -128,19 +128,9 @@ public sealed class FocusViewModel : ObservableObject
             await _host.FocusService.SkipPhaseAsync();
             StatusNote = Loc.T("focus.msg.skipped");
         });
-
-        LoadLists();
-        if (_host.FocusService is not null)
-        {
-            ApplySnapshot(_host.FocusService.CurrentSnapshot);
-        }
-        else
-        {
-            TodayMinutesText = Loc.F("focus.todayMinutes", 0);
-        }
     }
 
-    public void RefreshLanguage()
+    public void Activate()
     {
         LoadLists();
         if (_host.FocusService is not null)
@@ -227,9 +217,12 @@ public sealed class FocusViewModel : ObservableObject
         TodayMinutesText = Loc.F("focus.todayMinutes", TodayMinutes);
     }
 
+    internal static string FormatRemaining(TimeSpan remaining) =>
+        $"{(int)remaining.TotalMinutes:D2}:{remaining.Seconds:D2}";
+
     public void ApplySnapshot(FocusSnapshot snapshot)
     {
-        TimerDisplay = $"{(int)snapshot.Remaining.TotalMinutes:D2}:{snapshot.Remaining.Seconds:D2}";
+        TimerDisplay = FormatRemaining(snapshot.Remaining);
         PhaseLabel = Loc.Enum("focusPhase", snapshot.Phase);
 
         var totalSeconds = Math.Max(1.0, snapshot.TotalDuration.TotalSeconds);

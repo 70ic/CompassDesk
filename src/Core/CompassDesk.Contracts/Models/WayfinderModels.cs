@@ -38,7 +38,7 @@ public sealed class WayfinderEntry
         Category = Category,
         BreadcrumbGuide = BreadcrumbGuide,
         GuideNote = GuideNote,
-        Keywords = new List<string>(Keywords),
+        Keywords = Keywords is null ? new() : new List<string>(Keywords),
         SourceId = SourceId,
         SourceName = SourceName,
         Score = score,
