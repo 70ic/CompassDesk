@@ -15,12 +15,21 @@ public static class ThemeManager
     private static readonly Stopwatch _animStopwatch = new();
     private static bool _isAnimating;
 
+    public static AppThemeMode CurrentMode { get; private set; } = AppThemeMode.Dark;
+
     public static void ApplyTheme(AppThemeMode mode, string? accentHex = null, bool animate = true)
     {
+        CurrentMode = mode;
+
         var app = Application.Current;
         if (app is null)
         {
             return;
+        }
+
+        if (app.MainWindow is MainWindow mainWindow)
+        {
+            mainWindow.ApplyImmersiveDarkMode(mode == AppThemeMode.Dark);
         }
 
         var dictUri = mode == AppThemeMode.Light

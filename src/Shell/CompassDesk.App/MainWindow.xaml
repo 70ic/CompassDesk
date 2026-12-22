@@ -6,7 +6,7 @@
         xmlns:loc="clr-namespace:CompassDesk.App.Localization"
         Title="{Binding ProductTitle}"
         Icon="Assets/CompassDesk.ico"
-        Background="{DynamicResource AppBgBrush}"
+        Background="Transparent"
         Foreground="{DynamicResource TextPrimaryBrush}"
         FontFamily="Microsoft YaHei UI, Segoe UI, sans-serif"
         Width="1220" Height="780" MinWidth="960" MinHeight="620"
@@ -14,7 +14,9 @@
         KeyDown="MainWindow_OnKeyDown">
   <WindowChrome.WindowChrome>
     <WindowChrome ResizeBorderThickness="6"
-                  GlassFrameThickness="0" CornerRadius="10" UseAeroCaptionButtons="False" />
+                  GlassFrameThickness="{x:Static WindowChrome.GlassFrameCompleteThickness}"
+                  CornerRadius="0"
+                  UseAeroCaptionButtons="False" />
   </WindowChrome.WindowChrome>
   <Window.Resources>
     <Style x:Key="CaptionButtonStyle" TargetType="Button">
@@ -225,10 +227,11 @@
   </Window.Resources>
 
   <Border x:Name="WindowFrame"
-          CornerRadius="10"
+          CornerRadius="12"
           Background="{DynamicResource AppBgBrush}"
           BorderBrush="{DynamicResource BorderBrushSubtle}"
-          BorderThickness="1">
+          BorderThickness="1"
+          RenderOptions.ClearTypeHint="Enabled">
     <Grid x:Name="WindowContent" SizeChanged="WindowContent_OnSizeChanged">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />

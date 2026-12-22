@@ -4,14 +4,17 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shell;
+using CompassDesk.App.Themes;
 using CompassDesk.App.ViewModels;
+using CompassDesk.Contracts.Models;
 
 namespace CompassDesk.App;
 
 public partial class MainWindow : Window
 {
-    private const double OuterCornerRadius = 10;
-    private const double InnerCornerRadius = 9;
+    private const double OuterCornerRadius = 12;
+    private const double InnerCornerRadius = 11;
+    private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
     private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
     private const int DWMWCP_ROUND = 2;
 
@@ -30,19 +33,26 @@ public partial class MainWindow : Window
 
         if (IsWindows11OrGreater)
         {
-            var chrome = WindowChrome.GetWindowChrome(this);
-            if (chrome is not null)
-            {
-                chrome.CornerRadius = new CornerRadius(0);
-                chrome.GlassFrameThickness = new Thickness(0, 0, 0, 1);
-            }
-
             var hwnd = new WindowInteropHelper(this).Handle;
             var preference = DWMWCP_ROUND;
             _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref preference, sizeof(int));
         }
 
+        ApplyImmersiveDarkMode(ThemeManager.CurrentMode == AppThemeMode.Dark);
         UpdateWindowFrame(VisualTreeHelper.GetDpi(this));
+    }
+
+    public void ApplyImmersiveDarkMode(bool isDark)
+    {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
+            return;
+
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero)
+            return;
+
+        var dark = isDark ? 1 : 0;
+        _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
     }
 
     private void MinimizeWindow(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
