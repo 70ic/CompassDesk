@@ -1,6 +1,7 @@
 <UserControl x:Class="CompassDesk.App.Views.DiagnosticsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:CompassDesk.App.Localization">
   <Grid Margin="0,0,4,0">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
@@ -15,17 +16,16 @@
         <ColumnDefinition Width="Auto" />
       </Grid.ColumnDefinitions>
       <StackPanel Grid.Column="0">
-        <TextBlock Text="日志排查" Style="{StaticResource SectionTitleStyle}" />
+        <TextBlock Text="{Binding [diagnostics.title], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource SectionTitleStyle}" />
         <TextBlock Text="{Binding LogDirectory}" Style="{StaticResource MutedTextStyle}" Margin="0,2,0,0" />
       </StackPanel>
       <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-        <Button Content="测试日志" Style="{StaticResource HoverLinkButtonStyle}" Margin="0,0,8,0" Command="{Binding EmitTestLogsCommand}" />
-        <Button Content="导出报告" Style="{StaticResource AccentLinkButtonStyle}" Margin="0,0,8,0" Command="{Binding ExportReportCommand}" />
-        <Button Content="打开目录" Style="{StaticResource HoverLinkButtonStyle}" Command="{Binding OpenLogFolderCommand}" />
+        <Button Content="{Binding [diagnostics.btn.testLogs], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource HoverLinkButtonStyle}" Margin="0,0,8,0" Command="{Binding EmitTestLogsCommand}" />
+        <Button Content="{Binding [diagnostics.btn.export], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource AccentLinkButtonStyle}" Margin="0,0,8,0" Command="{Binding ExportReportCommand}" />
+        <Button Content="{Binding [diagnostics.btn.openFolder], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource HoverLinkButtonStyle}" Command="{Binding OpenLogFolderCommand}" />
       </StackPanel>
     </Grid>
 
-    <!-- 过滤工具栏（无重边框，修复 ComboBox 暗色配色） -->
     <Grid Grid.Row="1" Margin="0,0,0,10">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto" />
@@ -35,23 +35,23 @@
         <ColumnDefinition Width="Auto" />
       </Grid.ColumnDefinitions>
       <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,10,0">
-        <TextBlock Text="输出级别" VerticalAlignment="Center" Margin="0,0,6,0" Style="{StaticResource MutedTextStyle}" />
+        <TextBlock Text="{Binding [diagnostics.label.minLevel], Source={x:Static loc:Loc.Instance}}" VerticalAlignment="Center" Margin="0,0,6,0" Style="{StaticResource MutedTextStyle}" />
         <ComboBox ItemsSource="{Binding MinLevelOptions}" SelectedItem="{Binding SelectedMinLevel}" Style="{StaticResource ModernComboBoxStyle}" Width="112" />
       </StackPanel>
       <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,10,0">
-        <TextBlock Text="筛选" VerticalAlignment="Center" Margin="0,0,6,0" Style="{StaticResource MutedTextStyle}" />
-        <ComboBox ItemsSource="{Binding LevelFilterOptions}" SelectedItem="{Binding LevelFilter}" Style="{StaticResource ModernComboBoxStyle}" Width="100" />
+        <TextBlock Text="{Binding [diagnostics.label.filter], Source={x:Static loc:Loc.Instance}}" VerticalAlignment="Center" Margin="0,0,6,0" Style="{StaticResource MutedTextStyle}" />
+        <ComboBox ItemsSource="{Binding LevelFilterOptions}" SelectedItem="{Binding SelectedLevelFilter}" DisplayMemberPath="Label" Style="{StaticResource ModernComboBoxStyle}" Width="108" />
       </StackPanel>
       <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="0,0,10,0">
-        <TextBlock Text="模块" VerticalAlignment="Center" Margin="0,0,6,0" Style="{StaticResource MutedTextStyle}" />
-        <ComboBox ItemsSource="{Binding ZoneFilterOptions}" SelectedItem="{Binding ZoneFilter}" Style="{StaticResource ModernComboBoxStyle}" Width="112" />
+        <TextBlock Text="{Binding [diagnostics.label.zone], Source={x:Static loc:Loc.Instance}}" VerticalAlignment="Center" Margin="0,0,6,0" Style="{StaticResource MutedTextStyle}" />
+        <ComboBox ItemsSource="{Binding ZoneFilterOptions}" SelectedItem="{Binding SelectedZoneFilter}" DisplayMemberPath="Label" Style="{StaticResource ModernComboBoxStyle}" Width="116" />
       </StackPanel>
       <TextBox Grid.Column="3" Text="{Binding SearchKeyword, UpdateSourceTrigger=PropertyChanged}"
-               Tag="关键词过滤"
+               Tag="{Binding [diagnostics.placeholder.keyword], Source={x:Static loc:Loc.Instance}}"
                Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,10,0" />
       <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
-        <Button Content="刷新" Style="{StaticResource HoverLinkButtonStyle}" Margin="0,0,6,0" Command="{Binding RefreshCommand}" />
-        <Button Content="清空" Style="{StaticResource DangerLinkButtonStyle}" Command="{Binding ClearViewCommand}" />
+        <Button Content="{Binding [common.refresh], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource HoverLinkButtonStyle}" Margin="0,0,6,0" Command="{Binding RefreshCommand}" />
+        <Button Content="{Binding [common.clear], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource DangerLinkButtonStyle}" Command="{Binding ClearViewCommand}" />
       </StackPanel>
     </Grid>
 
@@ -61,20 +61,31 @@
         <ColumnDefinition Width="Auto" />
       </Grid.ColumnDefinitions>
       <TextBlock Grid.Column="0" Text="{Binding StatusMessage}" Foreground="{DynamicResource InfoBrush}" FontSize="12" />
-      <TextBlock Grid.Column="1" Text="{Binding VisibleCount, StringFormat={}{0} 条}" Style="{StaticResource MutedTextStyle}" />
+      <TextBlock Grid.Column="1" Text="{Binding VisibleCountText}" Style="{StaticResource MutedTextStyle}" />
     </Grid>
 
-    <!-- 彻底修复暗色主题白表头与白底选中条 -->
     <Border Grid.Row="3" Style="{StaticResource CardBorderStyle}" Padding="4">
       <ListView ItemsSource="{Binding Logs}" Style="{StaticResource ModernListViewStyle}">
         <ListView.View>
           <GridView ColumnHeaderContainerStyle="{StaticResource ModernGridViewColumnHeaderStyle}">
-            <GridViewColumn Header="时间" Width="96" DisplayMemberBinding="{Binding Timestamp, StringFormat={}{0:HH:mm:ss.fff}}" />
-            <GridViewColumn Header="级别" Width="84" DisplayMemberBinding="{Binding Level}" />
-            <GridViewColumn Header="来源" Width="170" DisplayMemberBinding="{Binding Zone}" />
-            <GridViewColumn Header="线程" Width="48" DisplayMemberBinding="{Binding ThreadId}" />
-            <GridViewColumn Header="消息" Width="460" DisplayMemberBinding="{Binding Message}" />
-            <GridViewColumn Header="异常" Width="180" DisplayMemberBinding="{Binding Exception}" />
+            <GridViewColumn Width="96" DisplayMemberBinding="{Binding Timestamp, StringFormat={}{0:HH:mm:ss.fff}}">
+              <GridViewColumnHeader Content="{Binding [diagnostics.col.time], Source={x:Static loc:Loc.Instance}}" />
+            </GridViewColumn>
+            <GridViewColumn Width="84" DisplayMemberBinding="{Binding Level}">
+              <GridViewColumnHeader Content="{Binding [diagnostics.col.level], Source={x:Static loc:Loc.Instance}}" />
+            </GridViewColumn>
+            <GridViewColumn Width="170" DisplayMemberBinding="{Binding Zone}">
+              <GridViewColumnHeader Content="{Binding [diagnostics.col.source], Source={x:Static loc:Loc.Instance}}" />
+            </GridViewColumn>
+            <GridViewColumn Width="48" DisplayMemberBinding="{Binding ThreadId}">
+              <GridViewColumnHeader Content="{Binding [diagnostics.col.thread], Source={x:Static loc:Loc.Instance}}" />
+            </GridViewColumn>
+            <GridViewColumn Width="460" DisplayMemberBinding="{Binding Message}">
+              <GridViewColumnHeader Content="{Binding [diagnostics.col.message], Source={x:Static loc:Loc.Instance}}" />
+            </GridViewColumn>
+            <GridViewColumn Width="180" DisplayMemberBinding="{Binding Exception}">
+              <GridViewColumnHeader Content="{Binding [diagnostics.col.exception], Source={x:Static loc:Loc.Instance}}" />
+            </GridViewColumn>
           </GridView>
         </ListView.View>
       </ListView>

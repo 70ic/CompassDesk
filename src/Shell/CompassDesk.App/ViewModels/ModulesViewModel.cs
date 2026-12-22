@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using CompassDesk.App.Bootstrap;
+using CompassDesk.App.Localization;
 using CompassDesk.App.Mvvm;
 using CompassDesk.Contracts.Models;
 
@@ -9,36 +10,53 @@ public sealed class ModuleCardViewModel
 {
     public ModuleRuntimeInfo Info { get; }
     public string ModuleId => Info.Descriptor.ModuleId;
-    public string DisplayName => Info.Descriptor.DisplayName;
+    public string DisplayName { get; }
     public string IconGlyph => Info.Descriptor.IconGlyph;
     public string Version => Info.Descriptor.Version;
     public ModuleCategory Category => Info.Descriptor.Category;
-    public string Description => Info.Descriptor.Description;
+    public string Description { get; }
     public ModuleLifecycleState State => Info.State;
+    public string StateLabel { get; }
     public bool IsCoreModule => Info.Descriptor.IsCoreModule;
     public bool IsRunning => Info.State == ModuleLifecycleState.Running;
-    public string ToggleButtonLabel => IsCoreModule ? "核心必选" : (IsRunning ? "停用模块" : "启用启动");
+    public string ToggleButtonLabel { get; }
     public string StartupText => $"{Info.StartupDurationMs} ms";
-    public string DependenciesText => Info.Descriptor.Dependencies.Count > 0
-        ? string.Join(", ", Info.Descriptor.Dependencies)
-        : "无强依赖";
-    public string OptionalDepsText => Info.Descriptor.OptionalDependencies.Count > 0
-        ? string.Join(", ", Info.Descriptor.OptionalDependencies)
-        : "无";
-    public string CapabilitiesText => Info.Descriptor.ProvidedCapabilities.Count > 0
-        ? string.Join(", ", Info.Descriptor.ProvidedCapabilities)
-        : "界面/基础设施";
-    public string HealthBadge => Info.LastHealth?.Status.ToString() ?? "未检";
-    public string HealthSummary => Info.LastHealth?.Summary ?? "点击右上角「全模块健康自检」获取最新诊断";
+    public string DependenciesText { get; }
+    public string OptionalDepsText { get; }
+    public string CapabilitiesText { get; }
+    public string HealthBadge { get; }
+    public string HealthSummary { get; }
     public string? LastError => Info.LastError;
 
-    public ModuleCardViewModel(ModuleRuntimeInfo info) => Info = info;
+    public ModuleCardViewModel(ModuleRuntimeInfo info)
+    {
+        Info = info;
+        DisplayName = Loc.ModuleName(info.Descriptor.ModuleId, info.Descriptor.DisplayName);
+        Description = Loc.ModuleDesc(info.Descriptor.ModuleId, info.Descriptor.Description);
+        StateLabel = Loc.Enum("moduleState", info.State);
+        ToggleButtonLabel = IsCoreModule
+            ? Loc.T("modules.btn.coreRequired")
+            : Loc.T(IsRunning ? "modules.btn.disable" : "modules.btn.enable");
+        DependenciesText = info.Descriptor.Dependencies.Count > 0
+            ? string.Join(", ", info.Descriptor.Dependencies)
+            : Loc.T("modules.deps.none");
+        OptionalDepsText = info.Descriptor.OptionalDependencies.Count > 0
+            ? string.Join(", ", info.Descriptor.OptionalDependencies)
+            : Loc.T("common.none");
+        CapabilitiesText = info.Descriptor.ProvidedCapabilities.Count > 0
+            ? string.Join(", ", info.Descriptor.ProvidedCapabilities)
+            : Loc.T("modules.capabilities.default");
+        HealthBadge = info.LastHealth is not null
+            ? Loc.Enum("health", info.LastHealth.Status)
+            : Loc.T("enum.health.Unchecked");
+        HealthSummary = info.LastHealth?.Summary ?? Loc.T("modules.health.defaultSummary");
+    }
 }
 
 public sealed class ModulesViewModel : ObservableObject
 {
     private readonly WorkspaceHost _host;
-    private string _statusMessage = "可在运行期直接热启停非核心模块，系统会自动校验强依赖并同步刷新导航栏与跨模块服务。";
+    private string _statusMessage = Loc.T("modules.msg.default");
     private string _servicesSummary = string.Empty;
     private int _runningCount;
     private int _totalCount;
@@ -96,12 +114,19 @@ public sealed class ModulesViewModel : ObservableObject
             var healthy = reports.Count(r => r.Status == HealthStatus.Healthy);
             var degraded = reports.Count(r => r.Status == HealthStatus.Degraded);
             var unhealthy = reports.Count(r => r.Status == HealthStatus.Unhealthy);
-            StatusMessage = $"健康自检完成：Healthy {healthy} · Degraded {degraded} · Unhealthy {unhealthy}。";
+            StatusMessage = Loc.F("modules.msg.healthDone", healthy, degraded, unhealthy);
             Refresh();
         });
 
         RefreshCommand = new RelayCommand(Refresh);
 
+        Refresh();
+    }
+
+    public void RefreshLanguage()
+    {
+        StatusMessage = Loc.T("modules.msg.default");
+        _ = _host.ModuleManager.CheckAllHealthAsync().ContinueWith(_ => Refresh(), TaskScheduler.FromCurrentSynchronizationContext());
         Refresh();
     }
 
@@ -116,6 +141,7 @@ public sealed class ModulesViewModel : ObservableObject
 
         TotalCount = list.Count;
         RunningCount = list.Count(m => m.State == ModuleLifecycleState.Running);
-        ServicesSummary = $"已注册内核服务 ({_host.Services.GetRegisteredServiceNames().Count})：{string.Join(" · ", _host.Services.GetRegisteredServiceNames())}";
+        var serviceNames = _host.Services.GetRegisteredServiceNames();
+        ServicesSummary = Loc.F("modules.msg.servicesSummary", serviceNames.Count, string.Join(" · ", serviceNames));
     }
 }

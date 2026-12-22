@@ -17,6 +17,7 @@ public sealed class ModuleManager : IModuleManager
     private readonly IWorkspaceConfigService _configService;
     private readonly IEventBus _eventBus;
     private readonly IDiagnosticsService _diagnostics;
+    private readonly ILocalizationService? _localization;
     private readonly ILogger _logger;
     private readonly string _dataDirectory;
     private readonly string _logDirectory;
@@ -31,7 +32,8 @@ public sealed class ModuleManager : IModuleManager
         IServiceRegistry services,
         IWorkspaceConfigService configService,
         IEventBus eventBus,
-        IDiagnosticsService diagnostics)
+        IDiagnosticsService diagnostics,
+        ILocalizationService? localization = null)
     {
         _dataDirectory = Path.GetFullPath(dataDirectory);
         _logDirectory = Path.GetFullPath(logDirectory);
@@ -39,8 +41,21 @@ public sealed class ModuleManager : IModuleManager
         _configService = configService;
         _eventBus = eventBus;
         _diagnostics = diagnostics;
+        _localization = localization;
         _logger = diagnostics.CreateZoneLogger("Kernel");
     }
+
+    private string LocText(string key, string fallback) =>
+        _localization is not null && _localization.TryGet(key, out var val) ? val : fallback;
+
+    private string LocFormat(string key, string fallback, params object[] args)
+    {
+        var template = _localization is not null && _localization.TryGet(key, out var val) ? val : fallback;
+        return string.Format(template, args);
+    }
+
+    private string LocModuleName(ModuleDescriptor d) =>
+        _localization is not null && _localization.TryGet($"module.{d.ModuleId}.name", out var val) ? val : d.DisplayName;
 
     public void RegisterModule(IWorkspaceModule module)
     {
@@ -272,20 +287,21 @@ public sealed class ModuleManager : IModuleManager
         var slot = GetSlot(moduleId);
         if (slot is null)
         {
-            return new ModuleOperationResult(false, $"未找到模块: {moduleId}", ModuleLifecycleState.Stopped);
+            return new ModuleOperationResult(false, LocFormat("moduleOp.notFound", "未找到模块: {0}", moduleId), ModuleLifecycleState.Stopped);
         }
 
         if (slot.State == ModuleLifecycleState.Running)
         {
-            return new ModuleOperationResult(true, $"模块「{slot.Module.Descriptor.DisplayName}」已在运行中。", slot.State);
+            return new ModuleOperationResult(true, LocFormat("moduleOp.alreadyRunning", "模块「{0}」已在运行中。", LocModuleName(slot.Module.Descriptor)), slot.State);
         }
 
         var unreadyDep = slot.Module.Descriptor.Dependencies
             .FirstOrDefault(dep => !IsModuleRunning(dep));
         if (unreadyDep is not null)
         {
-            var depName = GetSlot(unreadyDep)?.Module.Descriptor.DisplayName ?? unreadyDep;
-            var msg = $"无法启动「{slot.Module.Descriptor.DisplayName}」：依赖模块「{depName}」({unreadyDep}) 尚未运行。";
+            var depSlot = GetSlot(unreadyDep);
+            var depName = depSlot is not null ? LocModuleName(depSlot.Module.Descriptor) : unreadyDep;
+            var msg = LocFormat("moduleOp.depNotRunning", "无法启动「{0}」：依赖模块「{1}」({2}) 尚未运行。", LocModuleName(slot.Module.Descriptor), depName, unreadyDep);
             _logger.Warning(msg);
             return new ModuleOperationResult(false, msg, slot.State);
         }
@@ -296,10 +312,10 @@ public sealed class ModuleManager : IModuleManager
         var ok = await BootSingleSlotAsync(slot, ct).ConfigureAwait(false);
         if (!ok)
         {
-            return new ModuleOperationResult(false, $"启动失败：{slot.LastError}", slot.State);
+            return new ModuleOperationResult(false, LocFormat("moduleOp.startFailed", "启动失败：{0}", slot.LastError ?? string.Empty), slot.State);
         }
 
-        return new ModuleOperationResult(true, $"已启动模块「{slot.Module.Descriptor.DisplayName}」。", slot.State);
+        return new ModuleOperationResult(true, LocFormat("moduleOp.started", "已启动模块「{0}」。", LocModuleName(slot.Module.Descriptor)), slot.State);
     }
 
     public async Task<ModuleOperationResult> StopAndDisableModuleAsync(string moduleId, CancellationToken ct = default)
@@ -307,12 +323,12 @@ public sealed class ModuleManager : IModuleManager
         var slot = GetSlot(moduleId);
         if (slot is null)
         {
-            return new ModuleOperationResult(false, $"未找到模块: {moduleId}", ModuleLifecycleState.Stopped);
+            return new ModuleOperationResult(false, LocFormat("moduleOp.notFound", "未找到模块: {0}", moduleId), ModuleLifecycleState.Stopped);
         }
 
         if (slot.Module.Descriptor.IsCoreModule)
         {
-            var msg = $"核心模块「{slot.Module.Descriptor.DisplayName}」不允许停用。";
+            var msg = LocFormat("moduleOp.coreCannotDisable", "核心模块「{0}」不允许停用。", LocModuleName(slot.Module.Descriptor));
             _logger.Warning(msg);
             return new ModuleOperationResult(false, msg, slot.State);
         }
@@ -328,8 +344,8 @@ public sealed class ModuleManager : IModuleManager
 
         if (dependents.Count > 0)
         {
-            var names = string.Join("、", dependents.Select(d => $"{d.Module.Descriptor.DisplayName}({d.ModuleId})"));
-            var msg = $"无法停用「{slot.Module.Descriptor.DisplayName}」：以下运行中模块强依赖它：{names}。";
+            var names = string.Join(", ", dependents.Select(d => $"{LocModuleName(d.Module.Descriptor)}({d.ModuleId})"));
+            var msg = LocFormat("moduleOp.hasDependents", "无法停用「{0}」：以下运行中模块强依赖它：{1}。", LocModuleName(slot.Module.Descriptor), names);
             _logger.Warning(msg);
             return new ModuleOperationResult(false, msg, slot.State);
         }
@@ -346,7 +362,7 @@ public sealed class ModuleManager : IModuleManager
                 slot.LastError = ex.Message;
                 TransitionState(slot, ModuleLifecycleState.Faulted, ex.Message);
                 _logger.Error(ex, "停止模块 {ModuleId} 时发生异常", moduleId);
-                return new ModuleOperationResult(false, $"停止模块时异常：{ex.Message}", slot.State);
+                return new ModuleOperationResult(false, LocFormat("moduleOp.stopException", "停止模块时异常：{0}", ex.Message), slot.State);
             }
         }
 
@@ -356,7 +372,7 @@ public sealed class ModuleManager : IModuleManager
         TransitionState(slot, ModuleLifecycleState.Disabled, "用户手动停用");
         _logger.Information("已热停用模块: {ModuleId} ({Name})", moduleId, slot.Module.Descriptor.DisplayName);
 
-        return new ModuleOperationResult(true, $"已停用模块「{slot.Module.Descriptor.DisplayName}」。", slot.State);
+        return new ModuleOperationResult(true, LocFormat("moduleOp.stopped", "已停用模块「{0}」。", LocModuleName(slot.Module.Descriptor)), slot.State);
     }
 
     public async Task MoveModuleAsync(string moduleId, int direction, CancellationToken ct = default)
@@ -424,7 +440,7 @@ public sealed class ModuleManager : IModuleManager
                 {
                     ModuleId = slot.ModuleId,
                     Status = HealthStatus.Healthy,
-                    Summary = "模块当前已停用"
+                    Summary = LocText("health.module.disabled", "模块当前已停用")
                 };
             }
             else if (slot.State == ModuleLifecycleState.Faulted)
@@ -433,7 +449,7 @@ public sealed class ModuleManager : IModuleManager
                 {
                     ModuleId = slot.ModuleId,
                     Status = HealthStatus.Unhealthy,
-                    Summary = slot.LastError ?? "模块处于故障状态"
+                    Summary = slot.LastError ?? LocText("health.module.faulted", "模块处于故障状态")
                 };
             }
             else
@@ -448,7 +464,7 @@ public sealed class ModuleManager : IModuleManager
                     {
                         ModuleId = slot.ModuleId,
                         Status = HealthStatus.Unhealthy,
-                        Summary = $"健康检查抛出异常: {ex.Message}"
+                        Summary = LocFormat("health.module.exception", "健康检查抛出异常: {0}", ex.Message)
                     };
                     _logger.Error(ex, "模块 {ModuleId} 健康检查异常", slot.ModuleId);
                 }

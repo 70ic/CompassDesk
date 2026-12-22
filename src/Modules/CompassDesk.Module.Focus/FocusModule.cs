@@ -8,6 +8,7 @@ public sealed class FocusModule : IWorkspaceModule
 {
     private FocusService? _service;
     private IWayfinderRegistry? _wayfinderRegistry;
+    private ILocalizationService? _localization;
 
     public ModuleDescriptor Descriptor { get; } = new()
     {
@@ -32,6 +33,7 @@ public sealed class FocusModule : IWorkspaceModule
 
     public async Task InitializeAsync(IModuleContext context, CancellationToken ct = default)
     {
+        _localization = context.Services.GetService<ILocalizationService>();
         if (_service is not null)
         {
             await _service.InitializeAsync(ct).ConfigureAwait(false);
@@ -94,20 +96,24 @@ public sealed class FocusModule : IWorkspaceModule
             {
                 ModuleId = Descriptor.ModuleId,
                 Status = HealthStatus.Unhealthy,
-                Summary = "FocusService 尚未实例化"
+                Summary = _localization?.Get("health.focus.uninit") ?? "FocusService 尚未实例化"
             });
         }
 
         var status = _service.IsTickerRunning ? HealthStatus.Healthy : HealthStatus.Degraded;
         var snap = _service.CurrentSnapshot;
 
+        var phaseLabel = _localization is not null && _localization.TryGet($"enum.focusPhase.{snap.Phase}", out var p)
+            ? p
+            : snap.Phase.ToString();
+
         return Task.FromResult(new ModuleHealthReport
         {
             ModuleId = Descriptor.ModuleId,
             Status = status,
             Summary = _service.IsTickerRunning
-                ? $"阶段={snap.Phase} · 今日专注 {_service.GetTodayTotalMinutes()} 分钟"
-                : "专注计时器线程未运行",
+                ? (_localization?.Format("health.focus.ok", phaseLabel, _service.GetTodayTotalMinutes()) ?? $"阶段={snap.Phase} · 今日专注 {_service.GetTodayTotalMinutes()} 分钟")
+                : (_localization?.Get("health.focus.stopped") ?? "专注计时器线程未运行"),
             Details = new Dictionary<string, string>
             {
                 ["TickerRunning"] = _service.IsTickerRunning.ToString(),

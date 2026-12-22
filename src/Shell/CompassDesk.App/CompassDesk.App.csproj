@@ -6,7 +6,7 @@
     <RootNamespace>CompassDesk.App</RootNamespace>
     <AssemblyName>CompassDesk.App</AssemblyName>
     <ApplicationIcon>Assets\CompassDesk.ico</ApplicationIcon>
-    <Description>CompassDesk α0.4 模块化桌面工作台本体（本体模块与用户模块均从 plugins/ 动态加载）</Description>
+    <Description>CompassDesk α0.5 模块化桌面工作台本体（本体模块与用户模块均从 plugins/ 动态加载）</Description>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Assets\CompassDesk.ico" />
@@ -45,9 +45,10 @@
       <_FocusOut>$(MSBuildProjectDirectory)\..\..\Modules\CompassDesk.Module.Focus\bin\$(Configuration)\net8.0</_FocusOut>
       <_QuickGuideOut>$(MSBuildProjectDirectory)\..\..\..\plugins\CompassDesk.Plugin.QuickGuide\bin\$(Configuration)\net8.0</_QuickGuideOut>
       <_TutorialSrc>$(MSBuildProjectDirectory)\..\..\..\docs\tutorial.html</_TutorialSrc>
+      <_TranslateSrc>$(MSBuildProjectDirectory)\..\..\..\translate</_TranslateSrc>
     </PropertyGroup>
 
-    <MakeDir Directories="$(_TargetRoot)plugins\CompassDesk.Module.Wayfinder;$(_TargetRoot)plugins\CompassDesk.Module.Reminders;$(_TargetRoot)plugins\CompassDesk.Module.Focus;$(_TargetRoot)plugins\QuickGuide" />
+    <MakeDir Directories="$(_TargetRoot)plugins\CompassDesk.Module.Wayfinder;$(_TargetRoot)plugins\CompassDesk.Module.Reminders;$(_TargetRoot)plugins\CompassDesk.Module.Focus;$(_TargetRoot)plugins\QuickGuide;$(_TargetRoot)translate" />
 
     <ItemGroup>
       <_WayfinderFiles Include="$(_WayfinderOut)\CompassDesk.Module.Wayfinder.dll" Condition="Exists('$(_WayfinderOut)\CompassDesk.Module.Wayfinder.dll')" />
@@ -69,12 +70,15 @@
       <_QuickGuideFiles Include="$(_QuickGuideOut)\CompassDesk.Plugin.QuickGuide.pdb" Condition="Exists('$(_QuickGuideOut)\CompassDesk.Plugin.QuickGuide.pdb')" />
       <_QuickGuideFiles Include="$(_QuickGuideOut)\CompassDesk.Plugin.QuickGuide.deps.json" Condition="Exists('$(_QuickGuideOut)\CompassDesk.Plugin.QuickGuide.deps.json')" />
       <_QuickGuideFiles Include="$(_QuickGuideOut)\plugin.json" Condition="Exists('$(_QuickGuideOut)\plugin.json')" />
+
+      <_TranslateFiles Include="$(_TranslateSrc)\*.json" Condition="Exists('$(_TranslateSrc)')" />
     </ItemGroup>
 
     <Copy SourceFiles="@(_WayfinderFiles)" DestinationFolder="$(_TargetRoot)plugins\CompassDesk.Module.Wayfinder" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_RemindersFiles)" DestinationFolder="$(_TargetRoot)plugins\CompassDesk.Module.Reminders" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_FocusFiles)" DestinationFolder="$(_TargetRoot)plugins\CompassDesk.Module.Focus" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_QuickGuideFiles)" DestinationFolder="$(_TargetRoot)plugins\QuickGuide" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_TranslateFiles)" DestinationFolder="$(_TargetRoot)translate" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(_TutorialSrc)" DestinationFolder="$(_TargetRoot)" SkipUnchangedFiles="true" Condition="Exists('$(_TutorialSrc)')" />
   </Target>
 

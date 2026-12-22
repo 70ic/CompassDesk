@@ -1,9 +1,10 @@
 <UserControl x:Class="CompassDesk.App.Views.OverviewView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:CompassDesk.App.Localization">
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="0,0,4,16">
-      <TextBlock Text="总览" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,18" />
+      <TextBlock Text="{Binding [overview.title], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,18" />
 
       <!-- 顶部精简指标条（悬浮高亮可点击） -->
       <UniformGrid Columns="4" Margin="0,0,0,22">
@@ -17,7 +18,7 @@
             </ControlTemplate>
           </Button.Template>
           <StackPanel>
-            <TextBlock Text="待办提醒" Style="{StaticResource MutedTextStyle}" />
+            <TextBlock Text="{Binding [overview.kpi.pendingReminders], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource MutedTextStyle}" />
             <TextBlock Text="{Binding PendingReminderCount}" FontSize="26" FontWeight="SemiBold" Margin="0,4,0,0" Foreground="{DynamicResource TextPrimaryBrush}" />
           </StackPanel>
         </Button>
@@ -32,7 +33,7 @@
             </ControlTemplate>
           </Button.Template>
           <StackPanel>
-            <TextBlock Text="今日专注 (分)" Style="{StaticResource MutedTextStyle}" />
+            <TextBlock Text="{Binding [overview.kpi.todayFocusMinutes], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource MutedTextStyle}" />
             <TextBlock Text="{Binding TodayFocusMinutes}" FontSize="26" FontWeight="SemiBold" Margin="0,4,0,0" Foreground="{DynamicResource TextPrimaryBrush}" />
           </StackPanel>
         </Button>
@@ -47,7 +48,7 @@
             </ControlTemplate>
           </Button.Template>
           <StackPanel>
-            <TextBlock Text="指路索引" Style="{StaticResource MutedTextStyle}" />
+            <TextBlock Text="{Binding [overview.kpi.indexedEntries], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource MutedTextStyle}" />
             <TextBlock Text="{Binding IndexedCount}" FontSize="26" FontWeight="SemiBold" Margin="0,4,0,0" Foreground="{DynamicResource TextPrimaryBrush}" />
           </StackPanel>
         </Button>
@@ -62,7 +63,7 @@
             </ControlTemplate>
           </Button.Template>
           <StackPanel>
-            <TextBlock Text="已加载插件" Style="{StaticResource MutedTextStyle}" />
+            <TextBlock Text="{Binding [overview.kpi.loadedPlugins], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource MutedTextStyle}" />
             <TextBlock Text="{Binding LoadedPluginCount}" FontSize="26" FontWeight="SemiBold" Margin="0,4,0,0" Foreground="{DynamicResource TextPrimaryBrush}" />
           </StackPanel>
         </Button>
@@ -84,8 +85,8 @@
                   <ColumnDefinition Width="*" />
                   <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="近期提醒" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center" />
-                <Button Grid.Column="1" Content="全部 →" Style="{StaticResource AccentLinkButtonStyle}"
+                <TextBlock Grid.Column="0" Text="{Binding [overview.card.upcomingReminders], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Content="{Binding [common.allArrow], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource AccentLinkButtonStyle}"
                         Command="{Binding NavigateZoneCommand}" CommandParameter="module.reminders" />
               </Grid>
               <ItemsControl ItemsSource="{Binding UpcomingReminders}">
@@ -115,11 +116,11 @@
                 <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
               <StackPanel Grid.Column="0">
-                <TextBlock Text="专注状态" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,6" />
+                <TextBlock Text="{Binding [overview.card.focusStatus], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,6" />
                 <TextBlock Text="{Binding FocusSummary}" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
                 <TextBlock Text="{Binding FocusSubtext}" Style="{StaticResource MutedTextStyle}" Margin="0,2,0,0" />
               </StackPanel>
-              <Button Grid.Column="1" Content="进入 →" Style="{StaticResource AccentLinkButtonStyle}" VerticalAlignment="Center"
+              <Button Grid.Column="1" Content="{Binding [common.enterArrow], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource AccentLinkButtonStyle}" VerticalAlignment="Center"
                       Command="{Binding NavigateZoneCommand}" CommandParameter="module.focus" />
             </Grid>
           </Border>
@@ -133,8 +134,8 @@
                   <ColumnDefinition Width="*" />
                   <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="常用路标" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center" />
-                <Button Grid.Column="1" Content="全部 →" Style="{StaticResource AccentLinkButtonStyle}"
+                <TextBlock Grid.Column="0" Text="{Binding [overview.card.pinnedWaypoints], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Content="{Binding [common.allArrow], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource AccentLinkButtonStyle}"
                         Command="{Binding NavigateZoneCommand}" CommandParameter="module.wayfinder" />
               </Grid>
               <ItemsControl ItemsSource="{Binding PinnedWaypoints}">
@@ -151,10 +152,10 @@
                           <TextBlock Text="{Binding TargetPath}" Style="{StaticResource MutedTextStyle}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
-                          <Button Content="打开" Style="{StaticResource AccentLinkButtonStyle}"
+                          <Button Content="{Binding [common.open], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource AccentLinkButtonStyle}"
                                   Command="{Binding DataContext.OpenWaypointCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                   CommandParameter="{Binding}" />
-                          <Button Content="定位" Style="{StaticResource HoverLinkButtonStyle}"
+                          <Button Content="{Binding [common.reveal], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource HoverLinkButtonStyle}"
                                   Command="{Binding DataContext.RevealWaypointCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                   CommandParameter="{Binding}" />
                         </StackPanel>
@@ -173,8 +174,8 @@
                   <ColumnDefinition Width="*" />
                   <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="插件扩展" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center" />
-                <Button Grid.Column="1" Content="管理 →" Style="{StaticResource AccentLinkButtonStyle}"
+                <TextBlock Grid.Column="0" Text="{Binding [overview.card.pluginHighlights], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Content="{Binding [common.manageArrow], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource AccentLinkButtonStyle}"
                         Command="{Binding NavigateZoneCommand}" CommandParameter="module.plugins" />
               </Grid>
               <ItemsControl ItemsSource="{Binding PluginHighlights}">

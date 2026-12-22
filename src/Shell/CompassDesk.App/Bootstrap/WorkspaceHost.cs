@@ -5,6 +5,7 @@ using CompassDesk.Contracts.Abstractions;
 using CompassDesk.Contracts.Models;
 using CompassDesk.Core.Config;
 using CompassDesk.Core.Events;
+using CompassDesk.Core.Localization;
 using CompassDesk.Core.Modularity;
 using CompassDesk.Core.Plugins;
 using CompassDesk.Diagnostics;
@@ -15,6 +16,7 @@ namespace CompassDesk.App.Bootstrap;
 public sealed class ShellCoreModule : IWorkspaceModule
 {
     private readonly Func<Task<ModuleHealthReport>>? _customHealthCheck;
+    private ILocalizationService? _localization;
 
     public ModuleDescriptor Descriptor { get; }
 
@@ -43,7 +45,11 @@ public sealed class ShellCoreModule : IWorkspaceModule
     }
 
     public void ConfigureServices(IServiceRegistry services, IModuleContext context) { }
-    public Task InitializeAsync(IModuleContext context, CancellationToken ct = default) => Task.CompletedTask;
+    public Task InitializeAsync(IModuleContext context, CancellationToken ct = default)
+    {
+        _localization = context.Services.GetService<ILocalizationService>();
+        return Task.CompletedTask;
+    }
     public Task StartAsync(IModuleContext context, CancellationToken ct = default) => Task.CompletedTask;
     public Task StopAsync(IModuleContext context, CancellationToken ct = default) => Task.CompletedTask;
     public Task ShutdownAsync(IModuleContext context, CancellationToken ct = default) => Task.CompletedTask;
@@ -59,7 +65,7 @@ public sealed class ShellCoreModule : IWorkspaceModule
         {
             ModuleId = Descriptor.ModuleId,
             Status = HealthStatus.Healthy,
-            Summary = "核心宿主模块运行正常"
+            Summary = _localization?.Get("health.core.ok") ?? "核心宿主模块运行正常"
         });
     }
 }
@@ -76,11 +82,13 @@ public sealed class WorkspaceHost : IAsyncDisposable
     public string DataDirectory { get; }
     public string LogDirectory { get; }
     public string PluginDirectory { get; }
+    public string TranslateDirectory { get; }
 
     public DiagnosticsService Diagnostics { get; }
     public ServiceRegistry Services { get; }
     public InProcessEventBus EventBus { get; }
     public WorkspaceConfigService ConfigService { get; }
+    public LocalizationService Localization { get; }
     public ZoneContributionRegistry ZoneContributions { get; }
     public ModuleManager ModuleManager { get; }
     public PluginHostService PluginHost { get; }
@@ -98,16 +106,19 @@ public sealed class WorkspaceHost : IAsyncDisposable
             : Path.GetFullPath(dataDirectoryOverride);
         LogDirectory = Path.Combine(DataDirectory, "logs");
         PluginDirectory = Path.Combine(BaseDirectory, "plugins");
+        TranslateDirectory = Path.Combine(BaseDirectory, "translate");
 
         Directory.CreateDirectory(DataDirectory);
         Directory.CreateDirectory(LogDirectory);
         Directory.CreateDirectory(PluginDirectory);
+        Directory.CreateDirectory(TranslateDirectory);
 
         Diagnostics = new DiagnosticsService(LogDirectory, "Information", setAsGlobalLogger: true);
         HostLogger = Diagnostics.CreateZoneLogger("Host");
         Services = new ServiceRegistry(Diagnostics.CreateZoneLogger("Kernel"));
         EventBus = new InProcessEventBus(Diagnostics.CreateZoneLogger("EventBus"));
         ConfigService = new WorkspaceConfigService(DataDirectory, EventBus, Diagnostics.CreateZoneLogger("Config"));
+        Localization = new LocalizationService(TranslateDirectory, EventBus, Diagnostics.CreateZoneLogger("Localization"));
         ZoneContributions = new ZoneContributionRegistry(Diagnostics.CreateZoneLogger("Plugins"));
 
         ModuleManager = new ModuleManager(
@@ -116,7 +127,8 @@ public sealed class WorkspaceHost : IAsyncDisposable
             Services,
             ConfigService,
             EventBus,
-            Diagnostics);
+            Diagnostics,
+            Localization);
 
         PluginHost = new PluginHostService(
             PluginDirectory,
@@ -131,6 +143,7 @@ public sealed class WorkspaceHost : IAsyncDisposable
         Services.RegisterSingleton<IDiagnosticsService>(Diagnostics);
         Services.RegisterSingleton<IEventBus>(EventBus);
         Services.RegisterSingleton<IWorkspaceConfigService>(ConfigService);
+        Services.RegisterSingleton<ILocalizationService>(Localization);
         Services.RegisterSingleton<IZoneContributionRegistry>(ZoneContributions);
         Services.RegisterSingleton<IModuleManager>(ModuleManager);
         Services.RegisterSingleton<IPluginHostService>(PluginHost);
@@ -156,7 +169,7 @@ public sealed class WorkspaceHost : IAsyncDisposable
                 {
                     ModuleId = "module.plugins",
                     Status = failed > 0 ? HealthStatus.Degraded : HealthStatus.Healthy,
-                    Summary = $"已加载 {loaded} · 禁用 {disabled} · 失败 {failed}"
+                    Summary = Localization.Format("health.plugins.summary", loaded, disabled, failed)
                 });
             }));
 
@@ -180,6 +193,7 @@ public sealed class WorkspaceHost : IAsyncDisposable
         HostLogger.Information("[Stage 1/3] 正在启动 {Product} {Version} 本体核心 ...", AppMetadata.ProductName, AppMetadata.DisplayVersion);
 
         await ConfigService.LoadAsync(ct).ConfigureAwait(false);
+        Localization.SetLanguage(ConfigService.Current.Language);
         Diagnostics.SetMinimumLevel(ConfigService.Current.MinimumLogLevel);
 
         // Stage 1: 启动本体核心模块

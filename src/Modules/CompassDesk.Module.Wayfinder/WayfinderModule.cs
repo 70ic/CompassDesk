@@ -7,6 +7,7 @@ namespace CompassDesk.Module.Wayfinder;
 public sealed class WayfinderModule : IWorkspaceModule
 {
     private WayfinderService? _service;
+    private ILocalizationService? _localization;
 
     public ModuleDescriptor Descriptor { get; } = new()
     {
@@ -38,6 +39,7 @@ public sealed class WayfinderModule : IWorkspaceModule
 
     public async Task InitializeAsync(IModuleContext context, CancellationToken ct = default)
     {
+        _localization = context.Services.GetService<ILocalizationService>();
         if (_service is not null)
         {
             await _service.InitializeAsync(ct).ConfigureAwait(false);
@@ -64,7 +66,7 @@ public sealed class WayfinderModule : IWorkspaceModule
             {
                 ModuleId = Descriptor.ModuleId,
                 Status = HealthStatus.Unhealthy,
-                Summary = "WayfinderService 尚未实例化"
+                Summary = _localization?.Get("health.wayfinder.uninit") ?? "WayfinderService 尚未实例化"
             });
         }
 
@@ -77,8 +79,8 @@ public sealed class WayfinderModule : IWorkspaceModule
             ModuleId = Descriptor.ModuleId,
             Status = health,
             Summary = health == HealthStatus.Healthy
-                ? $"索引 {st.TotalIndexedEntries} 条 · 已挂载 {sourceCount} 个索引源"
-                : $"上次索引异常: {st.LastError}",
+                ? (_localization?.Format("health.wayfinder.ok", st.TotalIndexedEntries, sourceCount) ?? $"索引 {st.TotalIndexedEntries} 条 · 已挂载 {sourceCount} 个索引源")
+                : (_localization?.Format("health.wayfinder.error", st.LastError ?? string.Empty) ?? $"上次索引异常: {st.LastError}"),
             Details = new Dictionary<string, string>
             {
                 ["TotalEntries"] = st.TotalIndexedEntries.ToString(),

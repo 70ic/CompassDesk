@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using CompassDesk.App.Bootstrap;
+using CompassDesk.App.Localization;
 using CompassDesk.App.Mvvm;
 using CompassDesk.Contracts.Models;
 
@@ -10,10 +11,10 @@ namespace CompassDesk.App.ViewModels;
 public sealed class PluginsZoneViewModel : ObservableObject
 {
     private readonly WorkspaceHost _host;
-    private string _actionFeedback = "点击任意插件动作按钮以执行插件能力，或点击「开发教程」查阅完整 API 文档。";
+    private string _actionFeedback = Loc.T("plugins.msg.default");
 
     public ObservableCollection<ZoneContribution> Contributions { get; } = new();
-    public ObservableCollection<PluginRuntimeInfo> AllPackages { get; } = new();
+    public ObservableCollection<PluginRowViewModel> AllPackages { get; } = new();
     public string ActionFeedback { get => _actionFeedback; set => SetProperty(ref _actionFeedback, value); }
 
     public AsyncRelayCommand RunActionCommand { get; }
@@ -33,13 +34,13 @@ public sealed class PluginsZoneViewModel : ObservableObject
                 try
                 {
                     var result = await action.ExecuteAsync(CancellationToken.None);
-                    ActionFeedback = $"[{action.Label}] {result}";
+                    ActionFeedback = Loc.F("plugins.msg.actionResult", action.Label, result);
                     Refresh();
                 }
                 catch (Exception ex)
                 {
                     _host.HostLogger.Error(ex, "执行插件动作 {ActionId} 失败", action.ActionId);
-                    ActionFeedback = $"执行失败: {ex.Message}（详情已记录至 Serilog 日志）";
+                    ActionFeedback = Loc.F("plugins.msg.actionFailed", ex.Message);
                 }
             }
         });
@@ -54,7 +55,7 @@ public sealed class PluginsZoneViewModel : ObservableObject
                 }
                 catch (Exception ex)
                 {
-                    ActionFeedback = $"打开路径失败: {ex.Message}";
+                    ActionFeedback = Loc.F("plugins.msg.openPathFailed", ex.Message);
                 }
             }
         });
@@ -63,7 +64,7 @@ public sealed class PluginsZoneViewModel : ObservableObject
         {
             await _host.PluginHost.LoadUserExtensionsAsync();
             Refresh();
-            ActionFeedback = $"已热重载 Stage 3 用户模块与插件，当前共 {AllPackages.Count} 个 plugins 包 / {Contributions.Count} 个扩展卡片。";
+            ActionFeedback = Loc.F("plugins.msg.reloaded", AllPackages.Count, Contributions.Count);
         });
 
         OpenPluginFolderCommand = new RelayCommand(() =>
@@ -77,11 +78,11 @@ public sealed class PluginsZoneViewModel : ObservableObject
             if (File.Exists(tutorialPath))
             {
                 Process.Start(new ProcessStartInfo(tutorialPath) { UseShellExecute = true });
-                ActionFeedback = $"已打开插件开发 API 文档：{tutorialPath}";
+                ActionFeedback = Loc.F("plugins.msg.docsOpened", tutorialPath);
             }
             else
             {
-                ActionFeedback = $"未找到 tutorial.html：{tutorialPath}";
+                ActionFeedback = Loc.F("plugins.msg.docsMissing", tutorialPath);
             }
         });
 
@@ -99,7 +100,7 @@ public sealed class PluginsZoneViewModel : ObservableObject
         AllPackages.Clear();
         foreach (var p in _host.PluginHost.Plugins)
         {
-            AllPackages.Add(p);
+            AllPackages.Add(new PluginRowViewModel(p));
         }
     }
 }

@@ -1,6 +1,7 @@
 <UserControl x:Class="CompassDesk.App.Views.WayfinderView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:CompassDesk.App.Localization">
   <Grid Margin="0,0,4,0">
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="1.65*" />
@@ -22,10 +23,10 @@
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
         <StackPanel Grid.Column="0">
-          <TextBlock Text="索引与指路" Style="{StaticResource SectionTitleStyle}" />
+          <TextBlock Text="{Binding [wayfinder.title], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource SectionTitleStyle}" />
           <TextBlock Text="{Binding IndexStatusText}" Style="{StaticResource MutedTextStyle}" Margin="0,2,0,0" />
         </StackPanel>
-        <Button Grid.Column="1" Content="重建索引" Style="{StaticResource AccentLinkButtonStyle}" VerticalAlignment="Center"
+        <Button Grid.Column="1" Content="{Binding [wayfinder.btn.rebuild], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource AccentLinkButtonStyle}" VerticalAlignment="Center"
                 Command="{Binding RebuildIndexCommand}" />
       </Grid>
 
@@ -33,10 +34,10 @@
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="8" />
-          <ColumnDefinition Width="126" />
+          <ColumnDefinition Width="136" />
         </Grid.ColumnDefinitions>
         <TextBox Grid.Column="0" Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}"
-                 Tag="文件名、关键词、路径…"
+                 Tag="{Binding [wayfinder.placeholder.search], Source={x:Static loc:Loc.Instance}}"
                  Style="{StaticResource ModernTextBoxStyle}" />
         <ComboBox Grid.Column="2" ItemsSource="{Binding KindFilters}" SelectedItem="{Binding SelectedFilter}"
                   DisplayMemberPath="Label" Style="{StaticResource ModernComboBoxStyle}" />
@@ -57,20 +58,20 @@
                   <StackPanel Grid.Column="0">
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
                       <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,8,0" />
-                      <TextBlock Text="{Binding Kind}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                      <TextBlock Text="{Binding KindLabel}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
                     </StackPanel>
                     <TextBlock Text="{Binding BreadcrumbGuide}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
                   </StackPanel>
                   <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
-                    <Button Content="打开" Style="{StaticResource AccentLinkButtonStyle}"
+                    <Button Content="{Binding [common.open], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource AccentLinkButtonStyle}"
                             Command="{Binding DataContext.OpenEntryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                            CommandParameter="{Binding}" />
-                    <Button Content="定位" Style="{StaticResource HoverLinkButtonStyle}"
+                            CommandParameter="{Binding Entry}" />
+                    <Button Content="{Binding [common.reveal], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource HoverLinkButtonStyle}"
                             Command="{Binding DataContext.RevealEntryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                            CommandParameter="{Binding}" />
-                    <Button Content="复制" Style="{StaticResource HoverLinkButtonStyle}"
+                            CommandParameter="{Binding Entry}" />
+                    <Button Content="{Binding [common.copy], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource HoverLinkButtonStyle}"
                             Command="{Binding DataContext.CopyPathCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                            CommandParameter="{Binding}" />
+                            CommandParameter="{Binding Entry}" />
                   </StackPanel>
                 </Grid>
               </Border>
@@ -84,20 +85,20 @@
       <StackPanel>
         <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
           <StackPanel>
-            <TextBlock Text="自定义路标" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,10" />
-            <TextBox Text="{Binding NewWpTitle, UpdateSourceTrigger=PropertyChanged}" Tag="名称" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,6" />
-            <TextBox Text="{Binding NewWpPath, UpdateSourceTrigger=PropertyChanged}" Tag="路径或 URL" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,6" />
+            <TextBlock Text="{Binding [wayfinder.card.customWaypoints], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,10" />
+            <TextBox Text="{Binding NewWpTitle, UpdateSourceTrigger=PropertyChanged}" Tag="{Binding [wayfinder.placeholder.wpName], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,6" />
+            <TextBox Text="{Binding NewWpPath, UpdateSourceTrigger=PropertyChanged}" Tag="{Binding [wayfinder.placeholder.wpPath], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,6" />
             <Grid Margin="0,0,0,6">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="6" />
                 <ColumnDefinition Width="*" />
               </Grid.ColumnDefinitions>
-              <TextBox Grid.Column="0" Text="{Binding NewWpCategory}" Tag="分类" Style="{StaticResource ModernTextBoxStyle}" />
-              <TextBox Grid.Column="2" Text="{Binding NewWpKeywords}" Tag="关键词" Style="{StaticResource ModernTextBoxStyle}" />
+              <TextBox Grid.Column="0" Text="{Binding NewWpCategory}" Tag="{Binding [wayfinder.placeholder.wpCategory], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource ModernTextBoxStyle}" />
+              <TextBox Grid.Column="2" Text="{Binding NewWpKeywords}" Tag="{Binding [wayfinder.placeholder.wpKeywords], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource ModernTextBoxStyle}" />
             </Grid>
-            <TextBox Text="{Binding NewWpNote}" Tag="说明（可选）" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,10" />
-            <Button Content="+ 收藏" Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Left" Command="{Binding AddWaypointCommand}" />
+            <TextBox Text="{Binding NewWpNote}" Tag="{Binding [wayfinder.placeholder.wpNote], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,10" />
+            <Button Content="{Binding [wayfinder.btn.favorite], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Left" Command="{Binding AddWaypointCommand}" />
 
             <ItemsControl ItemsSource="{Binding CustomWaypoints}" Margin="0,12,0,0">
               <ItemsControl.ItemTemplate>
@@ -112,7 +113,7 @@
                         <TextBlock Text="{Binding Title}" FontSize="12.5" />
                         <TextBlock Text="{Binding TargetPath}" Style="{StaticResource MutedTextStyle}" FontSize="11" TextTrimming="CharacterEllipsis" />
                       </StackPanel>
-                      <Button Grid.Column="1" Content="删" Style="{StaticResource DangerLinkButtonStyle}" VerticalAlignment="Center"
+                      <Button Grid.Column="1" Content="{Binding [common.deleteShort], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource DangerLinkButtonStyle}" VerticalAlignment="Center"
                               Command="{Binding DataContext.DeleteWaypointCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                               CommandParameter="{Binding}" />
                     </Grid>
@@ -125,13 +126,13 @@
 
         <Border Style="{StaticResource CardBorderStyle}">
           <StackPanel>
-            <TextBlock Text="索引目录" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,10" />
-            <TextBox Text="{Binding NewRootName, UpdateSourceTrigger=PropertyChanged}" Tag="显示名" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,6" />
-            <TextBox Text="{Binding NewRootPath, UpdateSourceTrigger=PropertyChanged}" Tag="目录路径" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,6" />
+            <TextBlock Text="{Binding [wayfinder.card.indexRoots], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource CardTitleStyle}" Margin="0,0,0,10" />
+            <TextBox Text="{Binding NewRootName, UpdateSourceTrigger=PropertyChanged}" Tag="{Binding [wayfinder.placeholder.rootName], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,6" />
+            <TextBox Text="{Binding NewRootPath, UpdateSourceTrigger=PropertyChanged}" Tag="{Binding [wayfinder.placeholder.rootPath], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,6" />
             <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-              <TextBlock Text="深度" VerticalAlignment="Center" Margin="0,0,6,0" Style="{StaticResource MutedTextStyle}" />
+              <TextBlock Text="{Binding [wayfinder.label.depth], Source={x:Static loc:Loc.Instance}}" VerticalAlignment="Center" Margin="0,0,6,0" Style="{StaticResource MutedTextStyle}" />
               <TextBox Text="{Binding NewRootDepth}" Style="{StaticResource ModernTextBoxStyle}" Width="50" Margin="0,0,10,0" />
-              <Button Content="+ 添加" Style="{StaticResource AccentLinkButtonStyle}" Command="{Binding AddIndexRootCommand}" />
+              <Button Content="{Binding [common.add], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource AccentLinkButtonStyle}" Command="{Binding AddIndexRootCommand}" />
             </StackPanel>
 
             <ItemsControl ItemsSource="{Binding IndexRoots}">
@@ -147,7 +148,7 @@
                         <TextBlock Text="{Binding DisplayName}" FontSize="12.5" />
                         <TextBlock Text="{Binding RootPath}" Style="{StaticResource MutedTextStyle}" FontSize="11" TextTrimming="CharacterEllipsis" />
                       </StackPanel>
-                      <Button Grid.Column="1" Content="移" Style="{StaticResource DangerLinkButtonStyle}" VerticalAlignment="Center"
+                      <Button Grid.Column="1" Content="{Binding [common.removeShort], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource DangerLinkButtonStyle}" VerticalAlignment="Center"
                               Command="{Binding DataContext.RemoveIndexRootCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                               CommandParameter="{Binding}" />
                     </Grid>

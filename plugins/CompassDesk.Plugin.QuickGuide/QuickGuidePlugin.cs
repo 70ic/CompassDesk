@@ -1,46 +1,95 @@
 using CompassDesk.Contracts.Abstractions;
+using CompassDesk.Contracts.Events;
 using CompassDesk.Contracts.Models;
 using Serilog;
 
 namespace CompassDesk.Plugin.QuickGuide;
 
 /// <summary>
-/// 官方示例插件 (v0.2.0)：演示外部插件如何注入指路源、跨模块调用 Reminders 并安全降级。
+/// Official sample plugin (v0.5.0): demonstrates dynamic service discovery, safe degradation,
+/// Serilog integration, and live localization via ILocalizationService + LanguageChangedEvent.
 /// </summary>
 public sealed class QuickGuidePlugin : IPlugin
 {
     public string Id => "compassdesk.plugin.quickguide";
-    public string Name => "系统快捷指路示例插件";
-    public string Version => "0.4.0";
+    public string Name => _localization?.Get("plugin.compassdesk.plugin.quickguide.name") ?? "系统快捷指路示例插件";
+    public string Version => "0.5.0";
     public string Author => "CompassDesk Team";
-    public string Description => "示范外部插件如何通过模块化内核动态发现服务（Wayfinder/Reminders）、支持模块停用安全降级并接入 Serilog 日志排查。";
+    public string Description => _localization?.Get("plugin.compassdesk.plugin.quickguide.desc")
+        ?? "示范外部插件如何通过模块化内核动态发现服务（Wayfinder/Reminders）、支持模块停用安全降级并接入 Serilog 日志排查。";
 
     private ILogger? _logger;
+    private IPluginContext? _context;
+    private ILocalizationService? _localization;
+    private IDisposable? _langSub;
     private ZoneContribution? _contribution;
     private SystemPathsWayfinderSource? _source;
 
     public Task InitializeAsync(IPluginContext context, CancellationToken ct = default)
     {
+        _context = context;
         _logger = context.Logger;
+        _localization = context.Services.GetService<ILocalizationService>();
         _logger.Information("正在初始化 QuickGuidePlugin v{Version} (宿主版本={HostVersion}) ...", Version, context.HostVersion);
 
-        var paths = BuildSystemRoutes();
-        _source = new SystemPathsWayfinderSource(Id, "系统快捷指路(插件)", paths);
-        if (context.WayfinderRegistry is not null)
+        RegisterLocalizedContributionAndSource();
+
+        _langSub = context.EventBus.Subscribe<LanguageChangedEvent>(_ =>
         {
-            context.WayfinderRegistry.RegisterSource(_source);
+            RegisterLocalizedContributionAndSource();
+        });
+
+        _logger.Information("QuickGuidePlugin v{Version} 初始化完成。", Version);
+        return Task.CompletedTask;
+    }
+
+    public Task ShutdownAsync(CancellationToken ct = default)
+    {
+        _langSub?.Dispose();
+        _langSub = null;
+        _logger?.Information("QuickGuidePlugin v{Version} 正在卸载。", Version);
+        return Task.CompletedTask;
+    }
+
+    private string T(string key, string fallback) =>
+        _localization is not null && _localization.TryGet(key, out var val) ? val : fallback;
+
+    private string F(string key, string fallback, params object[] args)
+    {
+        var template = T(key, fallback);
+        return string.Format(template, args);
+    }
+
+    private void RegisterLocalizedContributionAndSource()
+    {
+        if (_context is null) return;
+
+        var paths = BuildSystemRoutes();
+        var sourceName = T("quickguide.sourceName", "系统快捷指路(插件)");
+        var category = T("quickguide.category", "系统快捷指路");
+
+        if (_context.WayfinderRegistry is not null)
+        {
+            if (_source is not null)
+            {
+                _context.WayfinderRegistry.UnregisterSource(_source.SourceId);
+            }
+            _source = new SystemPathsWayfinderSource(Id, sourceName, category, paths);
+            _context.WayfinderRegistry.RegisterSource(_source);
         }
         else
         {
-            _logger.Warning("未检测到 IWayfinderRegistry（索引与指路模块可能未运行），已跳过指路源注入。");
+            _logger?.Warning("未检测到 IWayfinderRegistry（索引与指路模块可能未运行），已跳过指路源注入。");
         }
+
+        _context.ZoneContributions.UnregisterByPlugin(Id);
 
         _contribution = new ZoneContribution
         {
             ZoneId = "module.plugin.quickguide",
             PluginId = Id,
-            Title = "系统快捷指路",
-            Description = "常用系统目录与跨模块示例。",
+            Title = T("quickguide.title", "系统快捷指路"),
+            Description = T("quickguide.description", "常用系统目录与跨模块示例。"),
             IconGlyph = "\uE707",
             Items = BuildCardItems(paths),
             Actions = new List<PluginActionDescriptor>
@@ -48,73 +97,70 @@ public sealed class QuickGuidePlugin : IPlugin
                 new()
                 {
                     ActionId = "quickguide.check-reachability",
-                    Label = "刷新路径可达性检查",
-                    Description = "重新检测每条系统快捷路径在当前电脑上是否存在并更新状态徽章。",
+                    Label = T("quickguide.action.check.label", "刷新路径可达性检查"),
+                    Description = T("quickguide.action.check.desc", "重新检测每条系统快捷路径在当前电脑上是否存在并更新状态徽章。"),
                     ExecuteAsync = _ =>
                     {
                         var updated = BuildCardItems(paths);
                         _contribution!.Items.Clear();
                         _contribution.Items.AddRange(updated);
-                        var okCount = updated.Count(i => i.Badge == "可用");
+                        var availBadge = T("quickguide.badge.available", "可用");
+                        var okCount = updated.Count(i => i.Badge == availBadge);
                         _logger?.Information("QuickGuide 路径可达性检查完成: {Available}/{Total} 可用。", okCount, updated.Count);
-                        return Task.FromResult($"检查完成：{okCount}/{updated.Count} 个系统路径当前可用。");
+                        return Task.FromResult(F("quickguide.action.check.result", "检查完成：{0}/{1} 个系统路径当前可用。", okCount, updated.Count));
                     }
                 },
                 new()
                 {
                     ActionId = "quickguide.add-maintenance-reminder",
-                    Label = "添加系统维护提醒（跨模块）",
-                    Description = "通过 IServiceLocator 与 IModuleManager 动态调用「日常提醒」模块；若模块已停用则安全降级。",
+                    Label = T("quickguide.action.reminder.label", "添加系统维护提醒（跨模块）"),
+                    Description = T("quickguide.action.reminder.desc", "通过 IServiceLocator 与 IModuleManager 动态调用「日常提醒」模块；若模块已停用则安全降级。"),
                     ExecuteAsync = async token =>
                     {
-                        if (!context.Modules.IsModuleRunning("module.reminders") ||
-                            !context.Services.TryGetService<IReminderService>(out var reminders) ||
+                        if (!_context.Modules.IsModuleRunning("module.reminders") ||
+                            !_context.Services.TryGetService<IReminderService>(out var reminders) ||
                             reminders is null)
                         {
                             _logger?.Warning("跨模块调用已安全降级：module.reminders 当前未运行。");
-                            return "日常提醒模块当前未运行，已安全降级；请先在「模块中心」启用该模块。";
+                            return T("quickguide.action.reminder.degraded", "日常提醒模块当前未运行，已安全降级；请先在「模块中心」启用该模块。");
                         }
 
                         var created = await reminders.AddAsync(
-                            title: "检查磁盘与 CompassDesk 日志",
-                            description: "由 QuickGuidePlugin 创建。",
+                            title: T("quickguide.action.reminder.title", "检查磁盘与 CompassDesk 日志"),
+                            description: T("quickguide.action.reminder.note", "由 QuickGuidePlugin 创建。"),
                             dueAt: DateTimeOffset.Now.AddHours(2),
                             repeatRule: ReminderRepeatRule.None,
                             priority: ReminderPriority.Normal,
-                            tags: new[] { "插件", "维护" },
+                            tags: new[]
+                            {
+                                T("quickguide.action.reminder.tagPlugin", "插件"),
+                                T("quickguide.action.reminder.tagMaintenance", "维护")
+                            },
                             ct: token);
 
                         _logger?.Information("QuickGuidePlugin 已通过跨模块服务创建提醒: {Id} ({Title})", created.Id, created.Title);
-                        return $"已成功创建提醒「{created.Title}」（到期：{created.DueAt:HH:mm}）。";
+                        return F("quickguide.action.reminder.created", "已成功创建提醒「{0}」（到期：{1}）。", created.Title, created.DueAt.ToString("HH:mm"));
                     }
                 },
                 new()
                 {
                     ActionId = "quickguide.emit-test-log",
-                    Label = "写入插件排查测试日志",
-                    Description = "通过插件专属 Serilog Logger 写入 Information 与 Debug 日志，便于在「日志排查」模块验证。",
+                    Label = T("quickguide.action.log.label", "写入插件排查测试日志"),
+                    Description = T("quickguide.action.log.desc", "通过插件专属 Serilog Logger 写入 Information 与 Debug 日志，便于在「日志排查」模块验证。"),
                     ExecuteAsync = _ =>
                     {
                         _logger?.Information("来自插件 {PluginId} v{Version} 的测试排查日志 (Information)。", Id, Version);
                         _logger?.Debug("来自插件 {PluginId} v{Version} 的详细调试日志 (Debug)，将日志级别调至 Debug 可见。", Id, Version);
-                        return Task.FromResult("已写入测试日志，请前往「日志排查」模块筛选 Plugin:compassdesk.plugin.quickguide 查看。");
+                        return Task.FromResult(T("quickguide.action.log.result", "已写入测试日志，请前往「日志排查」模块筛选 Plugin:compassdesk.plugin.quickguide 查看。"));
                     }
                 }
             }
         };
 
-        context.ZoneContributions.RegisterContribution(_contribution);
-        _logger.Information("QuickGuidePlugin v{Version} 初始化完成，已注册 {Count} 条系统指路条目。", Version, paths.Count);
-        return Task.CompletedTask;
+        _context.ZoneContributions.RegisterContribution(_contribution);
     }
 
-    public Task ShutdownAsync(CancellationToken ct = default)
-    {
-        _logger?.Information("QuickGuidePlugin v{Version} 正在卸载。", Version);
-        return Task.CompletedTask;
-    }
-
-    private static List<SystemRoute> BuildSystemRoutes()
+    private List<SystemRoute> BuildSystemRoutes()
     {
         var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var downloads = Path.Combine(userProfile, "Downloads");
@@ -123,35 +169,61 @@ public sealed class QuickGuidePlugin : IPlugin
 
         return new List<SystemRoute>
         {
-            new("桌面", Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "桌面目录", new[] { "desktop", "桌面" }),
-            new("下载", downloads, "下载目录", new[] { "downloads", "下载" }),
-            new("Hosts", hostsDir, "Windows hosts 目录", new[] { "hosts", "dns", "etc" }),
-            new("插件目录", pluginDir, "plugins/ 扩展目录", new[] { "plugin", "插件" })
+            new(
+                "desktop",
+                T("quickguide.route.desktop.title", "桌面"),
+                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                T("quickguide.route.desktop.note", "桌面目录"),
+                new[] { "desktop", "桌面" }),
+            new(
+                "downloads",
+                T("quickguide.route.downloads.title", "下载"),
+                downloads,
+                T("quickguide.route.downloads.note", "下载目录"),
+                new[] { "downloads", "下载" }),
+            new(
+                "hosts",
+                T("quickguide.route.hosts.title", "Hosts"),
+                hostsDir,
+                T("quickguide.route.hosts.note", "Windows hosts 目录"),
+                new[] { "hosts", "dns", "etc" }),
+            new(
+                "plugins",
+                T("quickguide.route.plugins.title", "插件目录"),
+                pluginDir,
+                T("quickguide.route.plugins.note", "plugins/ 扩展目录"),
+                new[] { "plugin", "plugins", "插件" })
         };
     }
 
-    private static List<PluginCardItem> BuildCardItems(List<SystemRoute> routes) =>
-        routes.Select(r => new PluginCardItem
+    private List<PluginCardItem> BuildCardItems(List<SystemRoute> routes)
+    {
+        var avail = T("quickguide.badge.available", "可用");
+        var missing = T("quickguide.badge.missing", "缺失");
+        return routes.Select(r => new PluginCardItem
         {
             Title = r.Title,
             Detail = $"{r.Note}\n{r.Path}",
-            Badge = !string.IsNullOrWhiteSpace(r.Path) && Directory.Exists(r.Path) ? "可用" : "缺失",
+            Badge = !string.IsNullOrWhiteSpace(r.Path) && Directory.Exists(r.Path) ? avail : missing,
             TargetPath = r.Path
         }).ToList();
+    }
 
-    private sealed record SystemRoute(string Title, string Path, string Note, string[] Keywords);
+    private sealed record SystemRoute(string Key, string Title, string Path, string Note, string[] Keywords);
 
     private sealed class SystemPathsWayfinderSource : IWayfinderSource
     {
         private readonly List<SystemRoute> _routes;
+        private readonly string _category;
 
         public string SourceId { get; }
         public string DisplayName { get; }
 
-        public SystemPathsWayfinderSource(string pluginId, string displayName, List<SystemRoute> routes)
+        public SystemPathsWayfinderSource(string pluginId, string displayName, string category, List<SystemRoute> routes)
         {
             SourceId = $"plugin:{pluginId}";
             DisplayName = displayName;
+            _category = category;
             _routes = routes;
         }
 
@@ -161,12 +233,12 @@ public sealed class QuickGuidePlugin : IPlugin
                 .Where(r => !string.IsNullOrWhiteSpace(r.Path))
                 .Select(r => new WayfinderEntry
                 {
-                    Id = $"quickguide:{r.Title}",
+                    Id = $"quickguide:{r.Key}",
                     Title = r.Title,
                     Subtitle = r.Path,
                     TargetPath = r.Path,
                     Kind = WayfinderEntryKind.PluginRoute,
-                    Category = "系统快捷指路",
+                    Category = _category,
                     BreadcrumbGuide = string.Join(" › ", r.Path.Split(new[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries)),
                     GuideNote = r.Note,
                     Keywords = r.Keywords.ToList(),

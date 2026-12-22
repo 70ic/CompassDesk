@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using CompassDesk.App.Bootstrap;
+using CompassDesk.App.Localization;
 using CompassDesk.App.Mvvm;
 using CompassDesk.Contracts;
 using CompassDesk.Contracts.Models;
@@ -80,7 +81,7 @@ public sealed class OverviewViewModel : ObservableObject
             {
                 if (_host.FocusService.CurrentSnapshot.Phase == FocusPhase.Idle)
                 {
-                    _host.FocusService.Start("快速专注");
+                    _host.FocusService.Start(Loc.T("overview.focus.quickTask"));
                 }
                 _navigateToModule("module.focus");
             }
@@ -177,20 +178,21 @@ public sealed class OverviewViewModel : ObservableObject
             var snap = _host.FocusService.CurrentSnapshot;
             FocusSummary = snap.Phase switch
             {
-                FocusPhase.Focusing => $"专注中 {snap.Remaining:mm\\:ss}",
-                FocusPhase.Paused => $"已暂停 {snap.Remaining:mm\\:ss}",
-                FocusPhase.ShortBreak => $"休息中 {snap.Remaining:mm\\:ss}",
-                FocusPhase.LongBreak => $"长休中 {snap.Remaining:mm\\:ss}",
-                _ => "就绪"
+                FocusPhase.Focusing => Loc.F("overview.focus.focusing", $"{snap.Remaining:mm\\:ss}"),
+                FocusPhase.Paused => Loc.F("overview.focus.paused", $"{snap.Remaining:mm\\:ss}"),
+                FocusPhase.ShortBreak => Loc.F("overview.focus.shortBreak", $"{snap.Remaining:mm\\:ss}"),
+                FocusPhase.LongBreak => Loc.F("overview.focus.longBreak", $"{snap.Remaining:mm\\:ss}"),
+                _ => Loc.T("overview.focus.ready")
             };
+            var presetLabel = Loc.PresetName(snap.ActivePreset);
             FocusSubtext = snap.Phase == FocusPhase.Idle
-                ? $"{snap.ActivePreset.Name}"
-                : $"{snap.ActivePreset.Name} · {(snap.SuppressReminderPopups ? "免打扰" : "允许提醒")}";
+                ? presetLabel
+                : $"{presetLabel} · {Loc.T(snap.SuppressReminderPopups ? "overview.focus.dndOn" : "overview.focus.dndOff")}";
             TodayFocusMinutes = _host.FocusService.GetTodayTotalMinutes();
         }
         else
         {
-            FocusSummary = "已停用";
+            FocusSummary = Loc.T("overview.focus.disabled");
             FocusSubtext = "module.focus";
             TodayFocusMinutes = 0;
         }
@@ -199,11 +201,11 @@ public sealed class OverviewViewModel : ObservableObject
         var running = modules.Count(m => m.State == ModuleLifecycleState.Running);
         var logLevel = _host.Diagnostics.GetMinimumLevel();
         VersionStatusLabel = $"{AppMetadata.ProductName} {AppMetadata.DisplayVersion}";
-        ModulesStatusLabel = $"模块 {running}/{modules.Count}";
-        RemindersStatusLabel = $"待办 {PendingReminderCount}";
-        WayfinderStatusLabel = $"索引 {IndexedCount}";
-        PluginsStatusLabel = $"插件 {LoadedPluginCount}";
-        LogStatusLabel = $"日志 {logLevel}";
+        ModulesStatusLabel = Loc.F("overview.status.modules", running, modules.Count);
+        RemindersStatusLabel = Loc.F("overview.status.reminders", PendingReminderCount);
+        WayfinderStatusLabel = Loc.F("overview.status.wayfinder", IndexedCount);
+        PluginsStatusLabel = Loc.F("overview.status.plugins", LoadedPluginCount);
+        LogStatusLabel = Loc.F("overview.status.log", logLevel);
         RuntimeStatusSummary = $"{VersionStatusLabel}  ·  {ModulesStatusLabel}  ·  {RemindersStatusLabel}  ·  {WayfinderStatusLabel}  ·  {PluginsStatusLabel}  ·  {LogStatusLabel}";
     }
 }

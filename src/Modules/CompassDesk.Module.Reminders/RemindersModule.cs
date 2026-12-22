@@ -8,6 +8,7 @@ public sealed class RemindersModule : IWorkspaceModule
 {
     private ReminderService? _service;
     private IWayfinderRegistry? _wayfinderRegistry;
+    private ILocalizationService? _localization;
 
     public ModuleDescriptor Descriptor { get; } = new()
     {
@@ -42,6 +43,7 @@ public sealed class RemindersModule : IWorkspaceModule
 
     public async Task InitializeAsync(IModuleContext context, CancellationToken ct = default)
     {
+        _localization = context.Services.GetService<ILocalizationService>();
         if (_service is not null)
         {
             await _service.InitializeAsync(ct).ConfigureAwait(false);
@@ -99,7 +101,7 @@ public sealed class RemindersModule : IWorkspaceModule
             {
                 ModuleId = Descriptor.ModuleId,
                 Status = HealthStatus.Unhealthy,
-                Summary = "ReminderService 尚未实例化"
+                Summary = _localization?.Get("health.reminders.uninit") ?? "ReminderService 尚未实例化"
             });
         }
 
@@ -112,8 +114,8 @@ public sealed class RemindersModule : IWorkspaceModule
             ModuleId = Descriptor.ModuleId,
             Status = status,
             Summary = _service.IsSchedulerRunning
-                ? $"调度运行中 · 待办 {pending} / 总计 {all.Count}"
-                : "提醒后台调度器未运行",
+                ? (_localization?.Format("health.reminders.ok", pending, all.Count) ?? $"调度运行中 · 待办 {pending} / 总计 {all.Count}")
+                : (_localization?.Get("health.reminders.stopped") ?? "提醒后台调度器未运行"),
             Details = new Dictionary<string, string>
             {
                 ["SchedulerRunning"] = _service.IsSchedulerRunning.ToString(),

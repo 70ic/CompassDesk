@@ -1,6 +1,7 @@
 <UserControl x:Class="CompassDesk.App.Views.ModulesView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:CompassDesk.App.Localization">
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="0,0,4,16">
       <Grid Margin="0,0,0,14">
@@ -8,10 +9,10 @@
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
-        <TextBlock Grid.Column="0" Text="模块中心" Style="{StaticResource SectionTitleStyle}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="0" Text="{Binding [modules.title], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource SectionTitleStyle}" VerticalAlignment="Center" />
         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-          <Button Content="刷新" Style="{StaticResource HoverLinkButtonStyle}" Margin="0,0,8,0" Command="{Binding RefreshCommand}" />
-          <Button Content="健康自检" Style="{StaticResource AccentLinkButtonStyle}" Command="{Binding RunHealthCheckCommand}" />
+          <Button Content="{Binding [common.refresh], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource HoverLinkButtonStyle}" Margin="0,0,8,0" Command="{Binding RefreshCommand}" />
+          <Button Content="{Binding [modules.btn.healthCheck], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource AccentLinkButtonStyle}" Command="{Binding RunHealthCheckCommand}" />
         </StackPanel>
       </Grid>
 
@@ -33,7 +34,7 @@
                                Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
                     <TextBlock Text="{Binding DisplayName}" FontSize="14" FontWeight="SemiBold" Margin="0,0,8,0" />
                     <TextBlock Text="{Binding ModuleId}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,10,0" />
-                    <TextBlock Text="{Binding State}" FontSize="11.5" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <TextBlock Text="{Binding StateLabel}" FontSize="11.5" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
                     <TextBlock Text="{Binding HealthBadge}" FontSize="11.5" Foreground="{DynamicResource SuccessBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
                     <TextBlock Text="{Binding StartupText}" Foreground="{DynamicResource TextMutedBrush}" FontSize="11" VerticalAlignment="Center" />
                   </StackPanel>
@@ -45,10 +46,10 @@
                   <Button Content="{Binding ToggleButtonLabel}" Style="{StaticResource AccentLinkButtonStyle}" Margin="0,0,6,0"
                           Command="{Binding DataContext.ToggleModuleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                           CommandParameter="{Binding}" />
-                  <Button Content="↑" Style="{StaticResource HoverLinkButtonStyle}" Padding="4,3"
+                  <Button Content="{Binding [common.up], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource HoverLinkButtonStyle}" Padding="4,3"
                           Command="{Binding DataContext.MoveUpCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                           CommandParameter="{Binding}" />
-                  <Button Content="↓" Style="{StaticResource HoverLinkButtonStyle}" Padding="4,3"
+                  <Button Content="{Binding [common.down], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource HoverLinkButtonStyle}" Padding="4,3"
                           Command="{Binding DataContext.MoveDownCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                           CommandParameter="{Binding}" />
                 </StackPanel>

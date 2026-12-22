@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows.Threading;
 using CompassDesk.App.Bootstrap;
+using CompassDesk.App.Localization;
 using CompassDesk.App.Mvvm;
 using CompassDesk.App.Shell;
 using CompassDesk.Contracts;
@@ -19,7 +20,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private NavZoneItem? _selectedNavZone;
     private object? _currentZoneViewModel;
     private string _quickSearchText = string.Empty;
-    private string _focusPillText = "专注";
+    private string _focusPillText = Loc.T("main.focusPill.idle");
     private bool _isFocusModuleRunning;
     private bool _isWayfinderModuleRunning;
 
@@ -244,7 +245,36 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         _subscriptions.Add(_host.EventBus.Subscribe<ConfigChangedEvent>(_ => OnUi(UpdateStatusBar)));
 
+        _subscriptions.Add(_host.EventBus.Subscribe<LanguageChangedEvent>(_ => OnUi(OnLanguageChanged)));
+
         _host.Diagnostics.LogReceived += OnLogReceivedFromSerilog;
+    }
+
+    private void OnLanguageChanged()
+    {
+        RebuildNavigation();
+        OverviewVm.Refresh();
+        RemindersVm.RefreshLanguage();
+        FocusVm.RefreshLanguage();
+        WayfinderVm.RefreshLanguage();
+        PluginsVm.Refresh();
+        ModulesVm.RefreshLanguage();
+        DiagnosticsVm.RefreshLanguage();
+        SettingsVm.RefreshLanguage();
+
+        if (CurrentZoneViewModel is DynamicModuleViewModel dynamicVm)
+        {
+            dynamicVm.Refresh();
+        }
+
+        if (_host.FocusService is not null)
+        {
+            UpdateFocusPill(_host.FocusService.CurrentSnapshot);
+        }
+        else
+        {
+            FocusPillText = Loc.T("main.focusPill.idle");
+        }
     }
 
     private void OnLogReceivedFromSerilog(LogEntry entry)
@@ -267,9 +297,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             NavigationZones.Add(new NavZoneItem
             {
                 ZoneId = m.Descriptor.ModuleId,
-                DisplayName = m.Descriptor.DisplayName,
+                DisplayName = Loc.ModuleName(m.Descriptor.ModuleId, m.Descriptor.DisplayName),
                 IconGlyph = m.Descriptor.IconGlyph,
-                Description = m.Descriptor.Description,
+                Description = Loc.ModuleDesc(m.Descriptor.ModuleId, m.Descriptor.Description),
                 IsSelected = string.Equals(m.Descriptor.ModuleId, currentId, StringComparison.OrdinalIgnoreCase)
             });
         }
@@ -300,11 +330,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         FocusPillText = snap.Phase switch
         {
-            FocusPhase.Focusing => $"专注 {snap.Remaining:mm\\:ss}",
-            FocusPhase.Paused => $"暂停 {snap.Remaining:mm\\:ss}",
-            FocusPhase.ShortBreak => $"休息 {snap.Remaining:mm\\:ss}",
-            FocusPhase.LongBreak => $"长休 {snap.Remaining:mm\\:ss}",
-            _ => "专注"
+            FocusPhase.Focusing => Loc.F("main.focusPill.focusing", $"{snap.Remaining:mm\\:ss}"),
+            FocusPhase.Paused => Loc.F("main.focusPill.paused", $"{snap.Remaining:mm\\:ss}"),
+            FocusPhase.ShortBreak => Loc.F("main.focusPill.shortBreak", $"{snap.Remaining:mm\\:ss}"),
+            FocusPhase.LongBreak => Loc.F("main.focusPill.longBreak", $"{snap.Remaining:mm\\:ss}"),
+            _ => Loc.T("main.focusPill.idle")
         };
     }
 

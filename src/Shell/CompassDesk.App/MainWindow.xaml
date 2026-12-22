@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:CompassDesk.App.ViewModels"
         xmlns:views="clr-namespace:CompassDesk.App.Views"
+        xmlns:loc="clr-namespace:CompassDesk.App.Localization"
         Title="{Binding ProductTitle}"
         Icon="Assets/CompassDesk.ico"
         Background="{DynamicResource AppBgBrush}"
@@ -111,12 +112,12 @@
         </Grid.ColumnDefinitions>
         <TextBox x:Name="QuickSearchBox" Grid.Column="0"
                  Text="{Binding QuickSearchText, UpdateSourceTrigger=PropertyChanged}"
-                 Tag="搜索文件、提醒、路标… (Ctrl+K)"
+                 Tag="{Binding [main.searchPlaceholder], Source={x:Static loc:Loc.Instance}}"
                  Style="{StaticResource ModernTextBoxStyle}"
                  KeyDown="QuickSearchBox_OnKeyDown"
                  MaxWidth="560"
                  HorizontalAlignment="Stretch" />
-        <Button Grid.Column="1" Content="搜索" Style="{StaticResource AccentLinkButtonStyle}"
+        <Button Grid.Column="1" Content="{Binding [main.searchButton], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource AccentLinkButtonStyle}"
                 Margin="10,0,0,0" VerticalAlignment="Center"
                 Command="{Binding QuickSearchSubmitCommand}" />
         <Button Grid.Column="2" Content="{Binding FocusPillText}" Style="{StaticResource HoverLinkButtonStyle}"
@@ -134,13 +135,13 @@
             <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
           <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-            <TextBlock Text="到期提醒" FontWeight="SemiBold" Foreground="{DynamicResource WarningBrush}" Margin="0,0,10,0" />
+            <TextBlock Text="{Binding [main.alertTitle], Source={x:Static loc:Loc.Instance}}" FontWeight="SemiBold" Foreground="{DynamicResource WarningBrush}" Margin="0,0,10,0" />
             <TextBlock Text="{Binding ActiveAlertReminder.Title}" Foreground="{DynamicResource TextPrimaryBrush}" />
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-            <Button Content="延后 10m" Style="{StaticResource HoverLinkButtonStyle}" Margin="0,0,6,0" Command="{Binding AlertSnoozeCommand}" />
-            <Button Content="完成" Style="{StaticResource AccentLinkButtonStyle}" Margin="0,0,6,0" Command="{Binding AlertCompleteCommand}" />
-            <Button Content="关闭" Style="{StaticResource DangerLinkButtonStyle}" Command="{Binding AlertDismissCommand}" />
+            <Button Content="{Binding [common.snooze10m], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource HoverLinkButtonStyle}" Margin="0,0,6,0" Command="{Binding AlertSnoozeCommand}" />
+            <Button Content="{Binding [common.complete], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource AccentLinkButtonStyle}" Margin="0,0,6,0" Command="{Binding AlertCompleteCommand}" />
+            <Button Content="{Binding [common.close], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource DangerLinkButtonStyle}" Command="{Binding AlertDismissCommand}" />
           </StackPanel>
         </Grid>
       </Border>

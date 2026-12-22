@@ -27,7 +27,7 @@ if ([string]::IsNullOrWhiteSpace($OutputDir)) {
     $OutputDir = Join-Path (Split-Path -Parent $root) "compassdesk compiled"
 }
 
-Write-Host "[CompassDesk α0.4] 发布便携自包含版本 -> $OutputDir" -ForegroundColor Cyan
+Write-Host "[CompassDesk α0.5] 发布便携自包含版本 -> $OutputDir" -ForegroundColor Cyan
 
 # 确保先以无 RID 模式编译所有 plugins/ 模块与示例插件，避免便携目录出现冗余运行时
 $pluginProjects = @(
@@ -69,6 +69,11 @@ New-Item -ItemType Directory -Force -Path (Join-Path $OutputDir "data") | Out-Nu
 # 拷贝 tutorial.html（确保始终最新）
 Copy-Item (Join-Path $root "docs\tutorial.html") (Join-Path $OutputDir "tutorial.html") -Force
 
+# 拷贝 translate/ 语言包
+$translateOut = Join-Path $OutputDir "translate"
+New-Item -ItemType Directory -Force -Path $translateOut | Out-Null
+Copy-Item (Join-Path $root "translate\*.json") $translateOut -Force
+
 # 最终校验
 $required = @(
     "CompassDesk.App.exe",
@@ -77,6 +82,8 @@ $required = @(
     "CompassDesk.Diagnostics.dll",
     "Serilog.dll",
     "tutorial.html",
+    "translate\zh-CN.json",
+    "translate\en-US.json",
     "plugins\CompassDesk.Module.Wayfinder\CompassDesk.Module.Wayfinder.dll",
     "plugins\CompassDesk.Module.Wayfinder\plugin.json",
     "plugins\CompassDesk.Module.Reminders\CompassDesk.Module.Reminders.dll",
@@ -93,4 +100,4 @@ foreach ($rel in $required) {
     }
 }
 
-Write-Host "[CompassDesk α0.4] 便携版发布成功: $OutputDir" -ForegroundColor Green
+Write-Host "[CompassDesk α0.5] 便携版发布成功: $OutputDir" -ForegroundColor Green

@@ -27,6 +27,7 @@ public sealed class WorkspaceConfig
 {
     public AppThemeMode Theme { get; set; } = AppThemeMode.Dark;
     public string AccentHex { get; set; } = "#3B82F6";
+    public string Language { get; set; } = "zh-CN";
     public string DefaultModuleId { get; set; } = "module.overview";
     public int ReminderCheckIntervalSeconds { get; set; } = 5;
     public List<ModulePreference> ModulePreferences { get; set; } = new();
@@ -47,6 +48,7 @@ public sealed class WorkspaceConfig
     {
         Theme = Theme,
         AccentHex = AccentHex,
+        Language = Language,
         DefaultModuleId = DefaultModuleId,
         ReminderCheckIntervalSeconds = ReminderCheckIntervalSeconds,
         ModulePreferences = ModulePreferences.Select(m => m.Clone()).ToList(),

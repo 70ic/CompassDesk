@@ -1,4 +1,4 @@
-# CompassDesk α0.4
+# CompassDesk α0.5
 
 基于 C#（.NET 8 + WPF）的模块化桌面工作台：日常提醒、专注模式、本机索引指路、三阶段动态插件加载与 Serilog 日志排查。
 

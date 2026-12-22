@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CompassDesk α0.4 — 插件与模块开发 API 教程</title>
+  <title>CompassDesk α0.5 — 插件与模块开发 API 教程</title>
   <style>
     :root {
       --bg: #0b1120;
@@ -251,7 +251,7 @@
   <nav>
     <div class="brand">
       <h1>🧭 CompassDesk</h1>
-      <span class="badge">α0.4 API</span>
+      <span class="badge">α0.5 API</span>
     </div>
     <input id="apiSearch" class="search-box" type="search" placeholder="搜索 API、接口或事件..." oninput="filterDocs(this.value)" />
 
@@ -279,7 +279,7 @@
 
   <main>
     <div class="hero">
-      <h1>CompassDesk α0.4 开发者与插件 API 教程</h1>
+      <h1>CompassDesk α0.5 开发者与插件 API 教程</h1>
       <p>完全离线可用文档 · 面向所有基于 <code>CompassDesk.Contracts.dll</code> 编写自定义插件（<code>IPlugin</code>）与独立一级模块（<code>IWorkspaceModule</code>）的开发者。</p>
     </div>
 
@@ -345,7 +345,7 @@
           <tr><td><code>entryAssembly</code></td><td>string</td><td>是</td><td>入口 DLL 文件名，例如 <code>"MyAwesomePlugin.dll"</code>。</td></tr>
           <tr><td><code>entryType</code></td><td>string</td><td>可选</td><td>实现 <code>IPlugin</code> 的完整类型名（留空时自动扫描程序集）。</td></tr>
           <tr><td><code>moduleType</code></td><td>string</td><td>可选</td><td>实现 <code>IWorkspaceModule</code> 的完整类型名（<code>UserModule</code> 推荐显式填写）。</td></tr>
-          <tr><td><code>minHostVersion</code></td><td>string</td><td>否</td><td>最低兼容宿主版本，例如 <code>"α0.4"</code>。</td></tr>
+          <tr><td><code>minHostVersion</code></td><td>string</td><td>否</td><td>最低兼容宿主版本，例如 <code>"α0.5"</code>。</td></tr>
         </tbody>
       </table>
     </section>
@@ -407,7 +407,7 @@
             <tr><td><code>Reminders</code></td><td><code>IReminderService?</code></td><td>快捷属性，等价于 <code>Services.GetService&lt;IReminderService&gt;()</code>。</td></tr>
             <tr><td><code>Focus</code></td><td><code>IFocusService?</code></td><td>快捷属性，等价于 <code>Services.GetService&lt;IFocusService&gt;()</code>。</td></tr>
             <tr><td><code>PluginDataDirectory</code></td><td><code>string</code></td><td>为该插件分配的独立持久化目录 <code>data/plugins/&lt;id&gt;/</code>。</td></tr>
-            <tr><td><code>HostVersion</code></td><td><code>string</code></td><td>当前宿主版本，如 <code>"α0.4"</code>。</td></tr>
+            <tr><td><code>HostVersion</code></td><td><code>string</code></td><td>当前宿主版本，如 <code>"α0.5"</code>。</td></tr>
           </tbody>
         </table>
       </div>
@@ -657,7 +657,7 @@ public sealed class HelloPlugin : IPlugin
   "loadPriority": 100,
   "entryAssembly": "MyHelloPlugin.dll",
   "entryType": "MyHelloPlugin.HelloPlugin",
-  "minHostVersion": "α0.4"
+  "minHostVersion": "α0.5"
 }</pre>
       </div>
     </section>

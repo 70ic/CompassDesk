@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using CompassDesk.App.Bootstrap;
+using CompassDesk.App.Localization;
 using CompassDesk.App.Mvvm;
 using CompassDesk.Contracts.Models;
 
@@ -8,25 +9,29 @@ namespace CompassDesk.App.ViewModels;
 public sealed class FocusViewModel : ObservableObject
 {
     private readonly WorkspaceHost _host;
+    private bool _suppressSelectionEvents;
 
     private string _timerDisplay = "25:00";
-    private string _phaseLabel = "准备专注";
+    private string _phaseLabel = Loc.T("enum.focusPhase.Idle");
     private double _progressPercent;
-    private FocusPreset? _selectedPreset;
+    private LocalizedOption<FocusPreset>? _selectedPresetOption;
     private string _taskTitle = string.Empty;
     private ReminderItem? _linkedReminder;
+    private LocalizedOption<ReminderItem?>? _selectedReminderOption;
     private int _customFocusMinutes = 30;
     private int _customBreakMinutes = 5;
     private bool _suppressPopups = true;
     private int _todayMinutes;
+    private string _todayMinutesText = string.Empty;
     private int _todaySessions;
     private int _completedCycles;
     private bool _isRunning;
     private bool _isPaused;
     private string _statusNote = string.Empty;
 
-    public ObservableCollection<FocusPreset> Presets { get; } = new();
+    public ObservableCollection<LocalizedOption<FocusPreset>> PresetOptions { get; } = new();
     public ObservableCollection<ReminderItem> AvailableReminders { get; } = new();
+    public ObservableCollection<LocalizedOption<ReminderItem?>> ReminderOptions { get; } = new();
     public ObservableCollection<FocusSessionRecord> History { get; } = new();
 
     public string TimerDisplay { get => _timerDisplay; set => SetProperty(ref _timerDisplay, value); }
@@ -34,25 +39,37 @@ public sealed class FocusViewModel : ObservableObject
     public double ProgressPercent { get => _progressPercent; set => SetProperty(ref _progressPercent, value); }
     public string TaskTitle { get => _taskTitle; set => SetProperty(ref _taskTitle, value); }
     public ReminderItem? LinkedReminder { get => _linkedReminder; set => SetProperty(ref _linkedReminder, value); }
+    public LocalizedOption<ReminderItem?>? SelectedReminderOption
+    {
+        get => _selectedReminderOption;
+        set
+        {
+            if (SetProperty(ref _selectedReminderOption, value) && !_suppressSelectionEvents)
+            {
+                LinkedReminder = value?.Value;
+            }
+        }
+    }
     public int CustomFocusMinutes { get => _customFocusMinutes; set => SetProperty(ref _customFocusMinutes, value); }
     public int CustomBreakMinutes { get => _customBreakMinutes; set => SetProperty(ref _customBreakMinutes, value); }
     public bool SuppressPopups { get => _suppressPopups; set => SetProperty(ref _suppressPopups, value); }
     public int TodayMinutes { get => _todayMinutes; set => SetProperty(ref _todayMinutes, value); }
+    public string TodayMinutesText { get => _todayMinutesText; set => SetProperty(ref _todayMinutesText, value); }
     public int TodaySessions { get => _todaySessions; set => SetProperty(ref _todaySessions, value); }
     public int CompletedCycles { get => _completedCycles; set => SetProperty(ref _completedCycles, value); }
     public bool IsRunning { get => _isRunning; set => SetProperty(ref _isRunning, value); }
     public bool IsPaused { get => _isPaused; set => SetProperty(ref _isPaused, value); }
     public string StatusNote { get => _statusNote; set => SetProperty(ref _statusNote, value); }
 
-    public FocusPreset? SelectedPreset
+    public LocalizedOption<FocusPreset>? SelectedPresetOption
     {
-        get => _selectedPreset;
+        get => _selectedPresetOption;
         set
         {
-            if (SetProperty(ref _selectedPreset, value) && value is not null)
+            if (SetProperty(ref _selectedPresetOption, value) && value is not null && !_suppressSelectionEvents)
             {
-                _host.FocusService?.SelectPreset(value.Id);
-                SuppressPopups = value.SuppressReminderPopups;
+                _host.FocusService?.SelectPreset(value.Value.Id);
+                SuppressPopups = value.Value.SuppressReminderPopups;
             }
         }
     }
@@ -72,7 +89,7 @@ public sealed class FocusViewModel : ObservableObject
             if (_host.FocusService is null) return;
             var title = string.IsNullOrWhiteSpace(TaskTitle) ? LinkedReminder?.Title : TaskTitle;
             _host.FocusService.Start(title, LinkedReminder?.Id);
-            StatusNote = "专注模式已启动，保持节奏！";
+            StatusNote = Loc.T("focus.msg.started");
         });
 
         StartCustomCommand = new RelayCommand(() =>
@@ -80,7 +97,7 @@ public sealed class FocusViewModel : ObservableObject
             if (_host.FocusService is null) return;
             var title = string.IsNullOrWhiteSpace(TaskTitle) ? LinkedReminder?.Title : TaskTitle;
             _host.FocusService.StartCustomFocus(CustomFocusMinutes, CustomBreakMinutes, title, LinkedReminder?.Id, SuppressPopups);
-            StatusNote = $"已启动自定义专注：{CustomFocusMinutes} 分钟专注 / {CustomBreakMinutes} 分钟休息。";
+            StatusNote = Loc.F("focus.msg.customStarted", CustomFocusMinutes, CustomBreakMinutes);
         });
 
         PauseOrResumeCommand = new RelayCommand(() =>
@@ -90,28 +107,41 @@ public sealed class FocusViewModel : ObservableObject
             if (snap.Phase == FocusPhase.Paused)
             {
                 _host.FocusService.Resume();
-                StatusNote = "已继续专注计时。";
+                StatusNote = Loc.T("focus.msg.resumed");
             }
             else if (snap.Phase != FocusPhase.Idle)
             {
                 _host.FocusService.Pause();
-                StatusNote = "专注计时已暂停。";
+                StatusNote = Loc.T("focus.msg.paused");
             }
         });
 
         ResetCommand = new RelayCommand(() =>
         {
             _host.FocusService?.Reset();
-            StatusNote = "计时器已重置。";
+            StatusNote = Loc.T("focus.msg.reset");
         });
 
         SkipPhaseCommand = new AsyncRelayCommand(async () =>
         {
             if (_host.FocusService is null) return;
             await _host.FocusService.SkipPhaseAsync();
-            StatusNote = "已切换至下一阶段。";
+            StatusNote = Loc.T("focus.msg.skipped");
         });
 
+        LoadLists();
+        if (_host.FocusService is not null)
+        {
+            ApplySnapshot(_host.FocusService.CurrentSnapshot);
+        }
+        else
+        {
+            TodayMinutesText = Loc.F("focus.todayMinutes", 0);
+        }
+    }
+
+    public void RefreshLanguage()
+    {
         LoadLists();
         if (_host.FocusService is not null)
         {
@@ -121,16 +151,25 @@ public sealed class FocusViewModel : ObservableObject
 
     public void LoadLists()
     {
-        Presets.Clear();
-        if (_host.FocusService is not null)
+        _suppressSelectionEvents = true;
+        try
         {
-            foreach (var p in _host.FocusService.GetPresets())
+            PresetOptions.Clear();
+            if (_host.FocusService is not null)
             {
-                Presets.Add(p);
-            }
+                foreach (var p in _host.FocusService.GetPresets())
+                {
+                    PresetOptions.Add(new LocalizedOption<FocusPreset>(p, Loc.PresetName(p)));
+                }
 
-            _selectedPreset = Presets.FirstOrDefault(p => p.Id == _host.FocusService.CurrentSnapshot.ActivePreset.Id) ?? Presets.FirstOrDefault();
-            OnPropertyChanged(nameof(SelectedPreset));
+                var activeId = _host.FocusService.CurrentSnapshot.ActivePreset.Id;
+                _selectedPresetOption = PresetOptions.FirstOrDefault(o => o.Value.Id == activeId) ?? PresetOptions.FirstOrDefault();
+                OnPropertyChanged(nameof(SelectedPresetOption));
+            }
+        }
+        finally
+        {
+            _suppressSelectionEvents = false;
         }
 
         RefreshReminders();
@@ -140,15 +179,32 @@ public sealed class FocusViewModel : ObservableObject
     public void RefreshReminders()
     {
         var previousId = LinkedReminder?.Id;
-        AvailableReminders.Clear();
-        if (_host.ModuleManager.IsModuleRunning("module.reminders") && _host.ReminderService is not null)
+        _suppressSelectionEvents = true;
+        try
         {
-            foreach (var r in _host.ReminderService.GetAll().Where(x => !x.IsCompleted))
+            AvailableReminders.Clear();
+            ReminderOptions.Clear();
+            ReminderOptions.Add(new LocalizedOption<ReminderItem?>(null, Loc.T("focus.linkedReminder.none")));
+
+            if (_host.ModuleManager.IsModuleRunning("module.reminders") && _host.ReminderService is not null)
             {
-                AvailableReminders.Add(r);
+                foreach (var r in _host.ReminderService.GetAll().Where(x => !x.IsCompleted))
+                {
+                    AvailableReminders.Add(r);
+                    ReminderOptions.Add(new LocalizedOption<ReminderItem?>(r, r.Title));
+                }
             }
+
+            _selectedReminderOption = previousId is null
+                ? ReminderOptions[0]
+                : (ReminderOptions.FirstOrDefault(o => o.Value?.Id == previousId) ?? ReminderOptions[0]);
+            LinkedReminder = _selectedReminderOption.Value;
+            OnPropertyChanged(nameof(SelectedReminderOption));
         }
-        LinkedReminder = previousId is null ? null : AvailableReminders.FirstOrDefault(r => r.Id == previousId);
+        finally
+        {
+            _suppressSelectionEvents = false;
+        }
     }
 
     public void RefreshHistory()
@@ -168,19 +224,13 @@ public sealed class FocusViewModel : ObservableObject
             TodayMinutes = 0;
             TodaySessions = 0;
         }
+        TodayMinutesText = Loc.F("focus.todayMinutes", TodayMinutes);
     }
 
     public void ApplySnapshot(FocusSnapshot snapshot)
     {
         TimerDisplay = $"{(int)snapshot.Remaining.TotalMinutes:D2}:{snapshot.Remaining.Seconds:D2}";
-        PhaseLabel = snapshot.Phase switch
-        {
-            FocusPhase.Focusing => "深度专注中",
-            FocusPhase.Paused => "已暂停",
-            FocusPhase.ShortBreak => "短休息放松",
-            FocusPhase.LongBreak => "长休息恢复",
-            _ => "等待开始"
-        };
+        PhaseLabel = Loc.Enum("focusPhase", snapshot.Phase);
 
         var totalSeconds = Math.Max(1.0, snapshot.TotalDuration.TotalSeconds);
         ProgressPercent = Math.Clamp((totalSeconds - snapshot.Remaining.TotalSeconds) / totalSeconds * 100.0, 0, 100);

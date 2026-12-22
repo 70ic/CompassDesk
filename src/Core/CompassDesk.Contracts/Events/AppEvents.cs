@@ -27,3 +27,5 @@ public sealed record ModuleStateChangedEvent(
     string? Reason = null) : IAppEvent;
 
 public sealed record ModulesOrderChangedEvent() : IAppEvent;
+
+public sealed record LanguageChangedEvent(string LanguageCode) : IAppEvent;

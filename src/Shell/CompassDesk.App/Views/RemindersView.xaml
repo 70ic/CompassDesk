@@ -1,6 +1,7 @@
 <UserControl x:Class="CompassDesk.App.Views.RemindersView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:CompassDesk.App.Localization">
   <Grid Margin="0,0,4,0">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
@@ -14,30 +15,34 @@
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="Auto" />
       </Grid.ColumnDefinitions>
-      <TextBlock Grid.Column="0" Text="日常提醒" Style="{StaticResource SectionTitleStyle}" VerticalAlignment="Center" />
-      <ComboBox Grid.Column="1" ItemsSource="{Binding FilterOptions}" SelectedItem="{Binding FilterMode}"
-                Style="{StaticResource ModernComboBoxStyle}" Width="116" />
+      <TextBlock Grid.Column="0" Text="{Binding [reminders.title], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource SectionTitleStyle}" VerticalAlignment="Center" />
+      <ComboBox Grid.Column="1" ItemsSource="{Binding FilterOptions}" SelectedItem="{Binding SelectedFilter}"
+                DisplayMemberPath="Label" Style="{StaticResource ModernComboBoxStyle}" Width="128" />
     </Grid>
 
-    <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+    <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Padding="18" Margin="0,0,0,12">
       <StackPanel>
-        <Grid Margin="0,0,0,8">
+        <Grid Margin="0,0,0,10">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="2*" />
             <ColumnDefinition Width="8" />
             <ColumnDefinition Width="1.2*" />
             <ColumnDefinition Width="8" />
-            <ColumnDefinition Width="90" />
+            <ColumnDefinition Width="86" />
             <ColumnDefinition Width="8" />
-            <ColumnDefinition Width="108" />
+            <ColumnDefinition Width="116" />
             <ColumnDefinition Width="8" />
-            <ColumnDefinition Width="100" />
+            <ColumnDefinition Width="106" />
           </Grid.ColumnDefinitions>
-          <TextBox Grid.Column="0" Text="{Binding NewTitle, UpdateSourceTrigger=PropertyChanged}" Tag="提醒标题" Style="{StaticResource ModernTextBoxStyle}" />
+          <TextBox Grid.Column="0" Text="{Binding NewTitle, UpdateSourceTrigger=PropertyChanged}"
+                   Tag="{Binding [reminders.placeholder.title], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource ModernTextBoxStyle}" />
           <DatePicker Grid.Column="2" SelectedDate="{Binding NewDate}" Style="{StaticResource ModernDatePickerStyle}" />
-          <TextBox Grid.Column="4" Text="{Binding NewTime}" Tag="HH:mm" Style="{StaticResource ModernTextBoxStyle}" />
-          <ComboBox Grid.Column="6" ItemsSource="{Binding RepeatRules}" SelectedItem="{Binding NewRepeatRule}" Style="{StaticResource ModernComboBoxStyle}" />
-          <ComboBox Grid.Column="8" ItemsSource="{Binding Priorities}" SelectedItem="{Binding NewPriority}" Style="{StaticResource ModernComboBoxStyle}" />
+          <TextBox Grid.Column="4" Text="{Binding NewTime}" HorizontalContentAlignment="Center"
+                   Tag="{Binding [reminders.placeholder.time], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource ModernTextBoxStyle}" />
+          <ComboBox Grid.Column="6" ItemsSource="{Binding RepeatRuleOptions}" SelectedItem="{Binding SelectedRepeatRule}"
+                    DisplayMemberPath="Label" Style="{StaticResource ModernComboBoxStyle}" />
+          <ComboBox Grid.Column="8" ItemsSource="{Binding PriorityOptions}" SelectedItem="{Binding SelectedPriority}"
+                    DisplayMemberPath="Label" Style="{StaticResource ModernComboBoxStyle}" />
         </Grid>
         <Grid>
           <Grid.ColumnDefinitions>
@@ -47,9 +52,11 @@
             <ColumnDefinition Width="10" />
             <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
-          <TextBox Grid.Column="0" Text="{Binding NewDescription, UpdateSourceTrigger=PropertyChanged}" Tag="备注（可选）" Style="{StaticResource ModernTextBoxStyle}" />
-          <TextBox Grid.Column="2" Text="{Binding NewTags, UpdateSourceTrigger=PropertyChanged}" Tag="标签（逗号分隔）" Style="{StaticResource ModernTextBoxStyle}" />
-          <Button Grid.Column="4" Content="+ 添加" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding AddReminderCommand}" />
+          <TextBox Grid.Column="0" Text="{Binding NewDescription, UpdateSourceTrigger=PropertyChanged}"
+                   Tag="{Binding [reminders.placeholder.note], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource ModernTextBoxStyle}" />
+          <TextBox Grid.Column="2" Text="{Binding NewTags, UpdateSourceTrigger=PropertyChanged}"
+                   Tag="{Binding [reminders.placeholder.tags], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource ModernTextBoxStyle}" />
+          <Button Grid.Column="4" Content="{Binding [common.add], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding AddReminderCommand}" />
         </Grid>
       </StackPanel>
     </Border>
@@ -69,22 +76,22 @@
                 <StackPanel Grid.Column="0">
                   <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
                     <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" Margin="0,0,10,0" />
-                    <TextBlock Text="{Binding Priority}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                    <TextBlock Text="{Binding RepeatRule}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                    <TextBlock Text="{Binding DueAt, StringFormat={}{0:MM-dd HH:mm}}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding PriorityLabel}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding RepeatLabel}" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding DueAtText}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
                   </StackPanel>
                   <TextBlock Text="{Binding Description}" Style="{StaticResource MutedTextStyle}" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                  <Button Content="延后 10m" Style="{StaticResource HoverLinkButtonStyle}" Margin="0,0,4,0"
+                  <Button Content="{Binding [common.snooze10m], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource HoverLinkButtonStyle}" Margin="0,0,4,0"
                           Command="{Binding DataContext.SnoozeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                          CommandParameter="{Binding}" />
-                  <Button Content="完成" Style="{StaticResource AccentLinkButtonStyle}" Margin="0,0,4,0"
+                          CommandParameter="{Binding Item}" />
+                  <Button Content="{Binding [common.complete], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource AccentLinkButtonStyle}" Margin="0,0,4,0"
                           Command="{Binding DataContext.ToggleCompleteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                          CommandParameter="{Binding}" />
-                  <Button Content="删除" Style="{StaticResource DangerLinkButtonStyle}"
+                          CommandParameter="{Binding Item}" />
+                  <Button Content="{Binding [common.delete], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource DangerLinkButtonStyle}"
                           Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                          CommandParameter="{Binding}" />
+                          CommandParameter="{Binding Item}" />
                 </StackPanel>
               </Grid>
             </Border>

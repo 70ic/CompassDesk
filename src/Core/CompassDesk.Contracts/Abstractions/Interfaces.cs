@@ -220,3 +220,16 @@ public interface IPluginHostService
     Task SetPluginEnabledAsync(string pluginId, bool enabled, CancellationToken ct = default);
     Task ShutdownAsync(CancellationToken ct = default);
 }
+
+public interface ILocalizationService
+{
+    string TranslateDirectory { get; }
+    string CurrentLanguage { get; }
+    IReadOnlyList<LanguageOption> AvailableLanguages { get; }
+    event Action<string>? LanguageChanged;
+    void ReloadAvailableLanguages();
+    bool SetLanguage(string languageCode);
+    string Get(string key);
+    bool TryGet(string key, out string value);
+    string Format(string key, params object[] args);
+}

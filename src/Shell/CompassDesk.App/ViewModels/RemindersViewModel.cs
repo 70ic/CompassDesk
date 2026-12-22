@@ -1,46 +1,91 @@
 using System.Collections.ObjectModel;
 using CompassDesk.App.Bootstrap;
+using CompassDesk.App.Localization;
 using CompassDesk.App.Mvvm;
 using CompassDesk.Contracts.Models;
 
 namespace CompassDesk.App.ViewModels;
 
+public sealed class ReminderRowViewModel
+{
+    public ReminderItem Item { get; }
+    public string Title => Item.Title;
+    public string Description => Item.Description;
+    public string PriorityLabel { get; }
+    public string RepeatLabel { get; }
+    public string DueAtText => Item.DueAt.ToString("MM-dd HH:mm");
+
+    public ReminderRowViewModel(ReminderItem item)
+    {
+        Item = item;
+        PriorityLabel = Loc.Enum("priority", item.Priority);
+        RepeatLabel = Loc.Enum("repeat", item.RepeatRule);
+    }
+}
+
 public sealed class RemindersViewModel : ObservableObject
 {
     private readonly WorkspaceHost _host;
+    private bool _suppressSelectionEvents;
 
     private string _newTitle = string.Empty;
     private string _newDescription = string.Empty;
     private DateTime _newDate = DateTime.Today;
     private string _newTime = DateTime.Now.AddHours(1).ToString("HH:mm");
-    private ReminderRepeatRule _newRepeatRule = ReminderRepeatRule.None;
-    private ReminderPriority _newPriority = ReminderPriority.Normal;
     private string _newTags = string.Empty;
-    private string _filterMode = "未完成";
+    private string _filterKey = "Pending";
+    private ReminderRepeatRule _repeatRule = ReminderRepeatRule.None;
+    private ReminderPriority _priority = ReminderPriority.Normal;
+    private LocalizedOption<string>? _selectedFilter;
+    private LocalizedOption<ReminderRepeatRule>? _selectedRepeatRule;
+    private LocalizedOption<ReminderPriority>? _selectedPriority;
     private string _statusMessage = string.Empty;
 
-    public ObservableCollection<ReminderItem> Items { get; } = new();
-    public IReadOnlyList<string> FilterOptions { get; } = new[] { "全部", "未完成", "已完成", "高优先级" };
-    public IReadOnlyList<ReminderRepeatRule> RepeatRules { get; } = Enum.GetValues<ReminderRepeatRule>();
-    public IReadOnlyList<ReminderPriority> Priorities { get; } = Enum.GetValues<ReminderPriority>();
+    public ObservableCollection<ReminderRowViewModel> Items { get; } = new();
+    public ObservableCollection<LocalizedOption<string>> FilterOptions { get; } = new();
+    public ObservableCollection<LocalizedOption<ReminderRepeatRule>> RepeatRuleOptions { get; } = new();
+    public ObservableCollection<LocalizedOption<ReminderPriority>> PriorityOptions { get; } = new();
 
     public string NewTitle { get => _newTitle; set => SetProperty(ref _newTitle, value); }
     public string NewDescription { get => _newDescription; set => SetProperty(ref _newDescription, value); }
     public DateTime NewDate { get => _newDate; set => SetProperty(ref _newDate, value); }
     public string NewTime { get => _newTime; set => SetProperty(ref _newTime, value); }
-    public ReminderRepeatRule NewRepeatRule { get => _newRepeatRule; set => SetProperty(ref _newRepeatRule, value); }
-    public ReminderPriority NewPriority { get => _newPriority; set => SetProperty(ref _newPriority, value); }
     public string NewTags { get => _newTags; set => SetProperty(ref _newTags, value); }
     public string StatusMessage { get => _statusMessage; set => SetProperty(ref _statusMessage, value); }
 
-    public string FilterMode
+    public LocalizedOption<string>? SelectedFilter
     {
-        get => _filterMode;
+        get => _selectedFilter;
         set
         {
-            if (SetProperty(ref _filterMode, value))
+            if (SetProperty(ref _selectedFilter, value) && value is not null && !_suppressSelectionEvents)
             {
+                _filterKey = value.Value;
                 Refresh();
+            }
+        }
+    }
+
+    public LocalizedOption<ReminderRepeatRule>? SelectedRepeatRule
+    {
+        get => _selectedRepeatRule;
+        set
+        {
+            if (SetProperty(ref _selectedRepeatRule, value) && value is not null && !_suppressSelectionEvents)
+            {
+                _repeatRule = value.Value;
+            }
+        }
+    }
+
+    public LocalizedOption<ReminderPriority>? SelectedPriority
+    {
+        get => _selectedPriority;
+        set
+        {
+            if (SetProperty(ref _selectedPriority, value) && value is not null && !_suppressSelectionEvents)
+            {
+                _priority = value.Value;
             }
         }
     }
@@ -71,7 +116,7 @@ public sealed class RemindersViewModel : ObservableObject
             if (param is ReminderItem item && _host.ReminderService is not null)
             {
                 await _host.ReminderService.SnoozeAsync(item.Id, TimeSpan.FromMinutes(10));
-                StatusMessage = $"已将「{item.Title}」延后 10 分钟。";
+                StatusMessage = Loc.F("reminders.msg.snoozed", item.Title);
             }
         });
         DeleteCommand = new AsyncRelayCommand(async param =>
@@ -83,18 +128,60 @@ public sealed class RemindersViewModel : ObservableObject
                 {
                     await _host.WayfinderService.RefreshSnapshotFromSourcesAsync();
                 }
-                StatusMessage = $"已删除提醒「{item.Title}」。";
+                StatusMessage = Loc.F("reminders.msg.deleted", item.Title);
             }
         });
 
+        RebuildOptions();
         Refresh();
+    }
+
+    public void RefreshLanguage()
+    {
+        RebuildOptions();
+        Refresh();
+    }
+
+    private void RebuildOptions()
+    {
+        _suppressSelectionEvents = true;
+        try
+        {
+            FilterOptions.Clear();
+            FilterOptions.Add(new LocalizedOption<string>("All", Loc.T("enum.reminderFilter.All")));
+            FilterOptions.Add(new LocalizedOption<string>("Pending", Loc.T("enum.reminderFilter.Pending")));
+            FilterOptions.Add(new LocalizedOption<string>("Completed", Loc.T("enum.reminderFilter.Completed")));
+            FilterOptions.Add(new LocalizedOption<string>("High", Loc.T("enum.reminderFilter.High")));
+            _selectedFilter = FilterOptions.FirstOrDefault(f => f.Value == _filterKey) ?? FilterOptions[1];
+            OnPropertyChanged(nameof(SelectedFilter));
+
+            RepeatRuleOptions.Clear();
+            foreach (var r in Enum.GetValues<ReminderRepeatRule>())
+            {
+                RepeatRuleOptions.Add(new LocalizedOption<ReminderRepeatRule>(r, Loc.Enum("repeat", r)));
+            }
+            _selectedRepeatRule = RepeatRuleOptions.FirstOrDefault(r => r.Value == _repeatRule) ?? RepeatRuleOptions[0];
+            OnPropertyChanged(nameof(SelectedRepeatRule));
+
+            PriorityOptions.Clear();
+            foreach (var p in Enum.GetValues<ReminderPriority>())
+            {
+                PriorityOptions.Add(new LocalizedOption<ReminderPriority>(p, Loc.Enum("priority", p)));
+            }
+            _selectedPriority = PriorityOptions.FirstOrDefault(p => p.Value == _priority) ?? PriorityOptions[0];
+            OnPropertyChanged(nameof(SelectedPriority));
+        }
+        finally
+        {
+            _suppressSelectionEvents = false;
+        }
     }
 
     private async Task AddAsync()
     {
         if (string.IsNullOrWhiteSpace(NewTitle))
         {
-            StatusMessage = "请输入提醒标题。";
+            StatusMessage = Loc.T("reminders.msg.titleRequired");
             return;
         }
 
@@ -109,7 +196,7 @@ public sealed class RemindersViewModel : ObservableObject
 
         if (_host.ReminderService is null)
         {
-            StatusMessage = "日常提醒模块当前未运行。";
+            StatusMessage = Loc.T("reminders.msg.moduleStopped");
             return;
         }
 
@@ -117,8 +204,8 @@ public sealed class RemindersViewModel : ObservableObject
             NewTitle,
             NewDescription,
             dueAt,
-            NewRepeatRule,
-            NewPriority,
+            _repeatRule,
+            _priority,
             tags);
 
         if (_host.WayfinderService is not null)
@@ -129,7 +216,7 @@ public sealed class RemindersViewModel : ObservableObject
         NewTitle = string.Empty;
         NewDescription = string.Empty;
         NewTags = string.Empty;
-        StatusMessage = $"已创建提醒「{created.Title}」（到期：{created.DueAt:MM-dd HH:mm}）。";
+        StatusMessage = Loc.F("reminders.msg.created", created.Title, created.DueAt.ToString("MM-dd HH:mm"));
     }
 
     public void Refresh()
@@ -140,18 +227,18 @@ public sealed class RemindersViewModel : ObservableObject
             return;
         }
         var all = _host.ReminderService.GetAll();
-        IEnumerable<ReminderItem> filtered = FilterMode switch
+        IEnumerable<ReminderItem> filtered = _filterKey switch
         {
-            "未完成" => all.Where(r => !r.IsCompleted),
-            "已完成" => all.Where(r => r.IsCompleted),
-            "高优先级" => all.Where(r => !r.IsCompleted && r.Priority == ReminderPriority.High),
+            "Pending" => all.Where(r => !r.IsCompleted),
+            "Completed" => all.Where(r => r.IsCompleted),
+            "High" => all.Where(r => !r.IsCompleted && r.Priority == ReminderPriority.High),
             _ => all
         };
 
         Items.Clear();
         foreach (var item in filtered)
         {
-            Items.Add(item);
+            Items.Add(new ReminderRowViewModel(item));
         }
     }
 }
