@@ -16,9 +16,13 @@
         <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}" Padding="28">
           <StackPanel HorizontalAlignment="Center">
             <TextBlock Text="{Binding PhaseLabel}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12.5" HorizontalAlignment="Center" Margin="0,0,0,8" />
-            <TextBlock Text="{Binding TimerDisplay}" FontSize="72" FontWeight="Light" HorizontalAlignment="Center"
-                       Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,2,0,16" />
-            <ProgressBar Value="{Binding ProgressPercent}" Minimum="0" Maximum="100" Height="4" Width="300"
+            <TextBlock Text="{Binding TimerDisplay}"
+                       FontFamily="Segoe UI Variable Display, Segoe UI, Microsoft YaHei UI, sans-serif"
+                       FontSize="64" FontWeight="Light"
+                       Typography.NumeralAlignment="Tabular"
+                       HorizontalAlignment="Center"
+                       Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,4,0,18" />
+            <ProgressBar Value="{Binding ProgressPercent}" Minimum="0" Maximum="100" Height="2" Width="300"
                          Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource CardBrush}" BorderThickness="0" Margin="0,0,0,22" />
 
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,10">
@@ -32,7 +36,7 @@
                       Command="{Binding ResetCommand}" />
             </StackPanel>
 
-            <TextBlock Text="{Binding StatusNote}" Style="{StaticResource MutedTextStyle}" HorizontalAlignment="Center" />
+            <TextBlock Text="{Binding StatusNote}" Style="{StaticResource FeedbackBannerTextStyle}" HorizontalAlignment="Center" Margin="0,4,0,0" />
           </StackPanel>
         </Border>
 
@@ -67,37 +71,48 @@
         </Border>
       </Grid>
 
-      <Border Style="{StaticResource CardBorderStyle}">
-        <StackPanel>
-          <Grid Margin="0,0,0,10">
+      <StackPanel Margin="0,8,0,0">
+        <Border Style="{StaticResource SectionHeaderRuleStyle}">
+          <Grid>
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*" />
               <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBlock Grid.Column="0" Text="{Binding [focus.card.history], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource CardTitleStyle}" />
-            <TextBlock Grid.Column="1" Text="{Binding TodayMinutesText}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
+            <TextBlock Grid.Column="1" Text="{Binding TodayMinutesText}" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
           </Grid>
-          <ItemsControl ItemsSource="{Binding History}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate>
-                <ContentControl Style="{StaticResource HoverRowControlStyle}" Margin="0,0,0,2">
-                  <Grid>
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="*" />
-                      <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0" Orientation="Horizontal">
-                      <TextBlock Text="{Binding TaskTitle}" FontSize="13" Margin="0,0,10,0" />
-                      <TextBlock Text="{Binding ActualMinutes, StringFormat={}{0}m}" Style="{StaticResource MutedTextStyle}" />
-                    </StackPanel>
-                    <TextBlock Grid.Column="1" Text="{Binding EndedAt, StringFormat={}{0:MM-dd HH:mm}}" Style="{StaticResource MutedTextStyle}" />
-                  </Grid>
-                </ContentControl>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </StackPanel>
-      </Border>
+        </Border>
+        <ItemsControl ItemsSource="{Binding History}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <ContentControl Style="{StaticResource HoverRowControlStyle}" Padding="6,8" Margin="0,0,0,2">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <StackPanel Grid.Column="0" Orientation="Horizontal">
+                    <TextBlock Text="{Binding TaskTitle}" FontSize="13" Margin="0,0,10,0" />
+                    <TextBlock Text="{Binding ActualMinutes, StringFormat={}{0}m}" Typography.NumeralAlignment="Tabular" Style="{StaticResource MutedTextStyle}" />
+                  </StackPanel>
+                  <TextBlock Grid.Column="1" Text="{Binding EndedAt, StringFormat={}{0:MM-dd HH:mm}}" Typography.NumeralAlignment="Tabular" Style="{StaticResource MutedTextStyle}" />
+                </Grid>
+              </ContentControl>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="{Binding [empty.focusHistory], Source={x:Static loc:Loc.Instance}}">
+          <TextBlock.Style>
+            <Style TargetType="TextBlock" BasedOn="{StaticResource EmptyStateTextStyle}">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding History.Count}" Value="0">
+                  <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </TextBlock.Style>
+        </TextBlock>
+      </StackPanel>
     </StackPanel>
   </ScrollViewer>
 </UserControl>

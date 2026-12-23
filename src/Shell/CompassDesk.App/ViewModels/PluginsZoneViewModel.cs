@@ -11,10 +11,10 @@ namespace CompassDesk.App.ViewModels;
 public sealed class PluginsZoneViewModel : ObservableObject
 {
     private readonly WorkspaceHost _host;
-    private string _actionFeedback = Loc.T("plugins.msg.default");
+    private string _actionFeedback = string.Empty;
 
-    public ObservableCollection<ZoneContribution> Contributions { get; } = new();
-    public ObservableCollection<PluginRowViewModel> AllPackages { get; } = new();
+    public BatchObservableCollection<ZoneContribution> Contributions { get; } = new();
+    public BatchObservableCollection<PluginRowViewModel> AllPackages { get; } = new();
     public string ActionFeedback { get => _actionFeedback; set => SetProperty(ref _actionFeedback, value); }
 
     public AsyncRelayCommand RunActionCommand { get; }
@@ -69,7 +69,16 @@ public sealed class PluginsZoneViewModel : ObservableObject
 
         OpenPluginFolderCommand = new RelayCommand(() =>
         {
-            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{_host.PluginDirectory}\"") { UseShellExecute = true });
+            try
+            {
+                Directory.CreateDirectory(_host.PluginDirectory);
+                Process.Start(new ProcessStartInfo("explorer.exe", $"\"{_host.PluginDirectory}\"") { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                _host.HostLogger.Warning(ex, "打开插件目录失败: {Path}", _host.PluginDirectory);
+                ActionFeedback = Loc.F("plugins.msg.openPathFailed", ex.Message);
+            }
         });
 
         OpenTutorialCommand = new RelayCommand(() =>
@@ -77,8 +86,16 @@ public sealed class PluginsZoneViewModel : ObservableObject
             var tutorialPath = Path.Combine(_host.BaseDirectory, "tutorial.html");
             if (File.Exists(tutorialPath))
             {
-                Process.Start(new ProcessStartInfo(tutorialPath) { UseShellExecute = true });
-                ActionFeedback = Loc.F("plugins.msg.docsOpened", tutorialPath);
+                try
+                {
+                    Process.Start(new ProcessStartInfo(tutorialPath) { UseShellExecute = true });
+                    ActionFeedback = Loc.F("plugins.msg.docsOpened", tutorialPath);
+                }
+                catch (Exception ex)
+                {
+                    _host.HostLogger.Warning(ex, "打开插件文档失败: {Path}", tutorialPath);
+                    ActionFeedback = Loc.F("plugins.msg.openPathFailed", ex.Message);
+                }
             }
             else
             {
@@ -91,16 +108,7 @@ public sealed class PluginsZoneViewModel : ObservableObject
 
     public void Refresh()
     {
-        Contributions.Clear();
-        foreach (var c in _host.ZoneContributions.GetContributions())
-        {
-            Contributions.Add(c);
-        }
-
-        AllPackages.Clear();
-        foreach (var p in _host.PluginHost.Plugins)
-        {
-            AllPackages.Add(new PluginRowViewModel(p));
-        }
+        Contributions.ReplaceAll(_host.ZoneContributions.GetContributions());
+        AllPackages.ReplaceAll(_host.PluginHost.Plugins.Select(p => new PluginRowViewModel(p)));
     }
 }

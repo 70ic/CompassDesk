@@ -54,12 +54,25 @@ public sealed class LocalizationService : ILocalizationService
         var discovered = new List<LanguageOption>();
         var catalogs = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var file in Directory.GetFiles(TranslateDirectory, "*.json", SearchOption.TopDirectoryOnly).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+        string[] files;
+        try
+        {
+            files = Directory.GetFiles(TranslateDirectory, "*.json", SearchOption.TopDirectoryOnly)
+                .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.Warning(ex, "Failed to enumerate translation directory: {Directory}", TranslateDirectory);
+            return;
+        }
+
+        foreach (var file in files)
         {
             try
             {
-                var raw = File.ReadAllText(file);
-                using var doc = JsonDocument.Parse(raw);
+                using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var doc = JsonDocument.Parse(stream);
                 if (doc.RootElement.ValueKind != JsonValueKind.Object)
                 {
                     _logger.Warning("Ignoring translation file with non-object root: {File}", file);
@@ -204,7 +217,7 @@ public sealed class LocalizationService : ILocalizationService
         {
             return value;
         }
-        return key;
+        return key ?? string.Empty;
     }
 
     public bool TryGet(string key, out string value)
@@ -237,7 +250,7 @@ public sealed class LocalizationService : ILocalizationService
     public string Format(string key, params object[] args)
     {
         var template = Get(key);
-        if (args.Length == 0)
+        if (args is null || args.Length == 0)
         {
             return template;
         }

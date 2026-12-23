@@ -11,7 +11,7 @@ public sealed class WayfinderModule : IWorkspaceModule
     private ILocalizationService? _localization;
     private IDisposable? _remindersSubscription;
     private IDisposable? _focusSubscription;
-    private FocusPhase _lastPhase;
+    private int _lastPhase;
 
     public ModuleDescriptor Descriptor { get; } = new()
     {
@@ -62,16 +62,18 @@ public sealed class WayfinderModule : IWorkspaceModule
                 context.Services.GetService<IFocusService>() is IWayfinderSource focus)
                 _service.RegisterSource(focus);
 
-            _remindersSubscription = context.EventBus.Subscribe<RemindersChangedEvent>(evt =>
+            _remindersSubscription?.Dispose();
+            _remindersSubscription = context.EventBus.Subscribe<RemindersChangedEvent>(_ =>
             {
-                _ = _service.RefreshSourceAsync("module.reminders");
+                _service.RequestSourceRefresh("module.reminders");
             });
-            _lastPhase = context.Services.GetService<IFocusService>()?.CurrentSnapshot.Phase ?? FocusPhase.Idle;
+            Volatile.Write(ref _lastPhase, (int)(context.Services.GetService<IFocusService>()?.CurrentSnapshot.Phase ?? FocusPhase.Idle));
+            _focusSubscription?.Dispose();
             _focusSubscription = context.EventBus.Subscribe<FocusStateChangedEvent>(evt =>
             {
-                if (_lastPhase == evt.Snapshot.Phase) return;
-                _lastPhase = evt.Snapshot.Phase;
-                _ = _service.RefreshSourceAsync("module.focus");
+                var nextPhase = (int)evt.Snapshot.Phase;
+                if (Interlocked.Exchange(ref _lastPhase, nextPhase) == nextPhase) return;
+                _service.RequestSourceRefresh("module.focus");
             });
             await _service.RefreshSnapshotFromSourcesAsync(ct).ConfigureAwait(false);
         }
@@ -80,7 +82,9 @@ public sealed class WayfinderModule : IWorkspaceModule
     public Task StopAsync(IModuleContext context, CancellationToken ct = default)
     {
         _remindersSubscription?.Dispose();
+        _remindersSubscription = null;
         _focusSubscription?.Dispose();
+        _focusSubscription = null;
         return Task.CompletedTask;
     }
 

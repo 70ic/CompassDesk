@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.IO;
 using System.Windows.Media;
 using CompassDesk.App.Bootstrap;
 using CompassDesk.App.Localization;
@@ -42,6 +43,8 @@ public sealed class PluginRowViewModel
     public string VersionText => $"v{Info.Manifest.Version}";
     public string TierText { get; }
     public string StateText { get; }
+    public bool IsDisabled => Info.State == PluginLoadState.Disabled;
+    public string ToggleActionLabel { get; }
     public string? ErrorMessage => Info.ErrorMessage;
 
     public PluginRowViewModel(PluginRuntimeInfo info)
@@ -51,6 +54,7 @@ public sealed class PluginRowViewModel
         Description = Loc.PluginDesc(info.Manifest.Id, info.Manifest.Description);
         TierText = Loc.Enum("tier", info.Tier);
         StateText = Loc.Enum("pluginState", info.State);
+        ToggleActionLabel = Loc.T(IsDisabled ? "common.enable" : "common.disable");
     }
 }
 
@@ -64,14 +68,14 @@ public sealed class SettingsViewModel : ObservableObject
     private LocalizedOption<AppThemeMode>? _selectedThemeOption;
     private LanguageOption? _selectedLanguageOption;
     private LocalizedOption<string>? _selectedDefaultModuleOption;
-    private string _accentHex = "#6C9EF8";
+    private string _accentHex = "#5B8AF0";
     private int _pollIntervalSeconds = 5;
     private string _statusMessage = string.Empty;
 
-    private static readonly string[] AccentHexPresets = { "#6C9EF8", "#5CC98D", "#A78BFA", "#E5B567", "#E06C75", "#56B6C2" };
+    private static readonly string[] AccentHexPresets = { "#5B8AF0", "#4DAE7A", "#D49B4B", "#CF5E66", "#479BA6", "#9AA1AE" };
 
-    public ObservableCollection<EditableZoneItem> Zones { get; } = new();
-    public ObservableCollection<PluginRowViewModel> PluginRows { get; } = new();
+    public BatchObservableCollection<EditableZoneItem> Zones { get; } = new();
+    public BatchObservableCollection<PluginRowViewModel> PluginRows { get; } = new();
     public ObservableCollection<LanguageOption> AvailableLanguages { get; } = new();
     public ObservableCollection<LocalizedOption<AppThemeMode>> ThemeOptions { get; } = new();
     public ObservableCollection<LocalizedOption<string>> DefaultModuleOptions { get; } = new();
@@ -91,7 +95,7 @@ public sealed class SettingsViewModel : ObservableObject
             {
                 if (_host.Localization.SetLanguage(value.Code))
                 {
-                    _ = _host.ConfigService.UpdateAsync(cfg => cfg.Language = value.Code);
+                    SaveConfigFireAndForget(cfg => cfg.Language = value.Code, "语言");
                     StatusMessage = Loc.F("settings.msg.languageChanged", value.DisplayName);
                 }
             }
@@ -107,7 +111,7 @@ public sealed class SettingsViewModel : ObservableObject
             {
                 _selectedTheme = value.Value;
                 ThemeManager.ApplyTheme(value.Value, AccentHex);
-                _ = _host.ConfigService.UpdateAsync(cfg => cfg.Theme = value.Value);
+                SaveConfigFireAndForget(cfg => cfg.Theme = value.Value, "主题");
                 StatusMessage = Loc.F("settings.msg.themeChanged", value.Label);
             }
         }
@@ -120,7 +124,7 @@ public sealed class SettingsViewModel : ObservableObject
         {
             if (SetProperty(ref _selectedDefaultModuleOption, value) && value is not null && !_suppressSelectionEvents)
             {
-                _ = _host.ConfigService.UpdateAsync(cfg => cfg.DefaultModuleId = value.Value);
+                SaveConfigFireAndForget(cfg => cfg.DefaultModuleId = value.Value, "默认模块");
                 StatusMessage = Loc.F("settings.msg.defaultModuleChanged", value.Label);
             }
         }
@@ -135,7 +139,7 @@ public sealed class SettingsViewModel : ObservableObject
             {
                 UpdateSwatchSelection(value);
                 ThemeManager.ApplyTheme(_selectedTheme, value);
-                _ = _host.ConfigService.UpdateAsync(cfg => cfg.AccentHex = value);
+                SaveConfigFireAndForget(cfg => cfg.AccentHex = value, "强调色");
                 StatusMessage = Loc.F("settings.msg.accentChanged", value);
             }
         }
@@ -149,7 +153,7 @@ public sealed class SettingsViewModel : ObservableObject
             var clamped = Math.Clamp(value, 1, 60);
             if (SetProperty(ref _pollIntervalSeconds, clamped))
             {
-                _ = _host.ConfigService.UpdateAsync(cfg => cfg.ReminderCheckIntervalSeconds = clamped);
+                SaveConfigFireAndForget(cfg => cfg.ReminderCheckIntervalSeconds = clamped, "提醒轮询间隔");
                 StatusMessage = Loc.F("settings.msg.pollChanged", clamped);
             }
         }
@@ -205,10 +209,7 @@ public sealed class SettingsViewModel : ObservableObject
             StatusMessage = Loc.F("settings.msg.languagesReloaded", AvailableLanguages.Count);
         });
 
-        OpenTranslateFolderCommand = new RelayCommand(() =>
-        {
-            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{_host.TranslateDirectory}\"") { UseShellExecute = true });
-        });
+        OpenTranslateFolderCommand = new RelayCommand(() => OpenFolderSafe(_host.TranslateDirectory, "语言目录"));
 
         ToggleZoneEnabledCommand = new AsyncRelayCommand(async param =>
         {
@@ -267,20 +268,35 @@ public sealed class SettingsViewModel : ObservableObject
             StatusMessage = Loc.F("settings.msg.pluginsReloaded", PluginRows.Count);
         });
 
-        OpenPluginFolderCommand = new RelayCommand(() =>
-        {
-            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{_host.PluginDirectory}\"") { UseShellExecute = true });
-        });
+        OpenPluginFolderCommand = new RelayCommand(() => OpenFolderSafe(_host.PluginDirectory, "插件目录"));
 
-        OpenDataFolderCommand = new RelayCommand(() =>
-        {
-            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{_host.DataDirectory}\"") { UseShellExecute = true });
-        });
+        OpenDataFolderCommand = new RelayCommand(() => OpenFolderSafe(_host.DataDirectory, "数据目录"));
 
         RefreshLanguageOptions();
         RefreshThemeOptions();
         RefreshZones();
         RefreshPlugins();
+    }
+
+    private void SaveConfigFireAndForget(Action<WorkspaceConfig> mutator, string label)
+    {
+        _ = _host.ConfigService.UpdateAsync(mutator)
+            .ContinueWith(t => _host.HostLogger.Warning(t.Exception?.GetBaseException(), "保存设置({Label})失败。", label),
+                TaskContinuationOptions.OnlyOnFaulted);
+    }
+
+    private void OpenFolderSafe(string path, string label)
+    {
+        try
+        {
+            Directory.CreateDirectory(path);
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            _host.HostLogger.Warning(ex, "打开{Label}失败: {Path}", label, path);
+            StatusMessage = ex.Message;
+        }
     }
 
     private void UpdateSwatchSelection(string hex)
@@ -344,7 +360,7 @@ public sealed class SettingsViewModel : ObservableObject
         _suppressSelectionEvents = true;
         try
         {
-            Zones.Clear();
+            var zones = new List<EditableZoneItem>();
             DefaultModuleOptions.Clear();
             var defaultId = _host.ConfigService.Current.DefaultModuleId;
 
@@ -353,7 +369,7 @@ public sealed class SettingsViewModel : ObservableObject
                 var localizedName = Loc.ModuleName(m.Descriptor.ModuleId, m.Descriptor.DisplayName);
                 var localizedDesc = Loc.ModuleDesc(m.Descriptor.ModuleId, m.Descriptor.Description);
 
-                Zones.Add(new EditableZoneItem
+                zones.Add(new EditableZoneItem
                 {
                     ZoneId = m.Descriptor.ModuleId,
                     DisplayName = localizedName,
@@ -366,6 +382,7 @@ public sealed class SettingsViewModel : ObservableObject
 
                 DefaultModuleOptions.Add(new LocalizedOption<string>(m.Descriptor.ModuleId, localizedName));
             }
+            Zones.ReplaceAll(zones);
 
             _selectedDefaultModuleOption = DefaultModuleOptions.FirstOrDefault(o => string.Equals(o.Value, defaultId, StringComparison.OrdinalIgnoreCase))
                                            ?? DefaultModuleOptions.FirstOrDefault();
@@ -379,11 +396,11 @@ public sealed class SettingsViewModel : ObservableObject
 
     public void RefreshPlugins()
     {
-        PluginRows.Clear();
-        if (_host.PluginHost is null) return;
-        foreach (var p in _host.PluginHost.Plugins)
+        if (_host.PluginHost is null)
         {
-            PluginRows.Add(new PluginRowViewModel(p));
+            PluginRows.ReplaceAll(Array.Empty<PluginRowViewModel>());
+            return;
         }
+        PluginRows.ReplaceAll(_host.PluginHost.Plugins.Select(p => new PluginRowViewModel(p)));
     }
 }

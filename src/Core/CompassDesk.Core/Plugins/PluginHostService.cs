@@ -134,7 +134,12 @@ public sealed class PluginHostService : IPluginHostService
 
         _logger.Information("[Stage 3/3] 开始加载用户自定义模块与插件 (发现 {Count} 个) ...", userPackages.Count);
 
-        var packageIds = _builtInHandles.Select(h => h.PluginId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        List<LoadedHandle> builtInSnapshot;
+        lock (_lock)
+        {
+            builtInSnapshot = _builtInHandles.ToList();
+        }
+        var packageIds = builtInSnapshot.Select(h => h.PluginId).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var item in userPackages)
         {
             var result = await LoadPackageAsync(item, disabledIds, packageIds, ct).ConfigureAwait(false);
@@ -172,20 +177,21 @@ public sealed class PluginHostService : IPluginHostService
 
     public Task ReloadAllAsync(CancellationToken ct = default) => LoadUserExtensionsAsync(ct);
 
-    public async Task SetPluginEnabledAsync(string pluginId, bool enabled, CancellationToken ct = default)
-    {
-        await _configService.UpdateAsync(cfg =>
+    public Task SetPluginEnabledAsync(string pluginId, bool enabled, CancellationToken ct = default) =>
+        RunExclusiveAsync(async token =>
         {
-            cfg.DisabledPluginIds.RemoveAll(id => string.Equals(id, pluginId, StringComparison.OrdinalIgnoreCase));
-            if (!enabled)
+            await _configService.UpdateAsync(cfg =>
             {
-                cfg.DisabledPluginIds.Add(pluginId);
-            }
-        }, ct).ConfigureAwait(false);
+                cfg.DisabledPluginIds.RemoveAll(id => string.Equals(id, pluginId, StringComparison.OrdinalIgnoreCase));
+                if (!enabled)
+                {
+                    cfg.DisabledPluginIds.Add(pluginId);
+                }
+            }, token).ConfigureAwait(false);
 
-        _logger.Information("扩展包状态变更: {PluginId} -> {Enabled}，即将重新加载用户扩展。", pluginId, enabled);
-        await LoadUserExtensionsAsync(ct).ConfigureAwait(false);
-    }
+            _logger.Information("扩展包状态变更: {PluginId} -> {Enabled}，即将重新加载用户扩展。", pluginId, enabled);
+            await LoadUserCoreAsync(token).ConfigureAwait(false);
+        }, ct);
 
     public Task ShutdownAsync(CancellationToken ct = default) =>
         RunExclusiveAsync(ShutdownCoreAsync, ct);
@@ -307,6 +313,9 @@ public sealed class PluginHostService : IPluginHostService
                     }
 
                     ValidateManifest(manifest, dir, root);
+                    manifest.Name = string.IsNullOrWhiteSpace(manifest.Name) ? manifest.Id : manifest.Name;
+                    manifest.Version ??= "0.0.0";
+                    manifest.Description ??= string.Empty;
                     results.Add(new DiscoveredManifest(dir, manifestPath, manifest, null));
                 }
                 catch (Exception ex)

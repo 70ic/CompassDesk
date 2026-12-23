@@ -26,7 +26,7 @@ public sealed class DiagnosticsViewModel : ObservableObject
     private static readonly string[] RawLevels = { "Verbose", "Debug", "Information", "Warning", "Error", "Fatal" };
     private static readonly string[] RawZones = { "Host", "Diagnostics", "Config", "Kernel", "Localization", "Reminders", "Focus", "Wayfinder", "Plugins", "Plugin:" };
 
-    public ObservableCollection<LogEntry> Logs { get; } = new();
+    public BatchObservableCollection<LogEntry> Logs { get; } = new();
     public IReadOnlyList<string> MinLevelOptions { get; } = RawLevels;
     public ObservableCollection<LocalizedOption<string>> LevelFilterOptions { get; } = new();
     public ObservableCollection<LocalizedOption<string>> ZoneFilterOptions { get; } = new();
@@ -44,7 +44,8 @@ public sealed class DiagnosticsViewModel : ObservableObject
             if (SetProperty(ref _selectedMinLevel, value))
             {
                 _host.Diagnostics.SetMinimumLevel(value);
-                _ = _host.ConfigService.UpdateAsync(cfg => cfg.MinimumLogLevel = value);
+                _ = _host.ConfigService.UpdateAsync(cfg => cfg.MinimumLogLevel = value)
+                    .ContinueWith(t => _host.HostLogger.Warning(t.Exception?.GetBaseException(), "保存日志级别配置失败。"), TaskContinuationOptions.OnlyOnFaulted);
                 StatusMessage = Loc.F("diagnostics.msg.levelChanged", value);
             }
         }
@@ -109,7 +110,16 @@ public sealed class DiagnosticsViewModel : ObservableObject
 
         OpenLogFolderCommand = new RelayCommand(() =>
         {
-            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{_host.LogDirectory}\"") { UseShellExecute = true });
+            try
+            {
+                Directory.CreateDirectory(_host.LogDirectory);
+                Process.Start(new ProcessStartInfo("explorer.exe", $"\"{_host.LogDirectory}\"") { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                _host.HostLogger.Warning(ex, "打开日志目录失败: {Path}", _host.LogDirectory);
+                StatusMessage = ex.Message;
+            }
         });
 
         ExportReportCommand = new AsyncRelayCommand(async () =>
@@ -174,37 +184,67 @@ public sealed class DiagnosticsViewModel : ObservableObject
         var levelParam = _levelFilterValue == "ALL" ? null : _levelFilterValue;
         var zoneParam = _zoneFilterValue == "ALL" ? null : _zoneFilterValue;
         var items = _host.Diagnostics.GetRecentLogs(levelParam, zoneParam, SearchKeyword, maxCount: 400);
-        Logs.Clear();
-        foreach (var entry in items)
-        {
-            Logs.Add(entry);
-        }
+        Logs.ReplaceAll(items);
         VisibleCount = Logs.Count;
         VisibleCountText = Loc.F("diagnostics.count", VisibleCount);
     }
 
-    public void OnLogReceived(LogEntry entry)
+    public void OnLogReceived(LogEntry entry) => OnLogsReceivedBatch(new[] { entry });
+
+    public void OnLogsReceivedBatch(IReadOnlyList<LogEntry> entries)
     {
-        if (_levelFilterValue != "ALL" && !string.Equals(entry.Level, _levelFilterValue, StringComparison.OrdinalIgnoreCase))
-        {
-            return;
-        }
-        if (_zoneFilterValue != "ALL" && !entry.Zone.Contains(_zoneFilterValue, StringComparison.OrdinalIgnoreCase))
-        {
-            return;
-        }
-        if (!string.IsNullOrWhiteSpace(SearchKeyword) &&
-            !entry.Message.Contains(SearchKeyword, StringComparison.OrdinalIgnoreCase) &&
-            !entry.Zone.Contains(SearchKeyword, StringComparison.OrdinalIgnoreCase))
+        if (entries.Count == 0)
         {
             return;
         }
 
-        Logs.Insert(0, entry);
-        while (Logs.Count > 400)
+        const int maxVisible = 400;
+        var hasLevel = _levelFilterValue != "ALL";
+        var hasZone = _zoneFilterValue != "ALL";
+        var hasKeyword = !string.IsNullOrWhiteSpace(SearchKeyword);
+        var keyword = hasKeyword ? SearchKeyword.Trim() : null;
+
+        List<LogEntry>? matching = null;
+        for (int i = entries.Count - 1; i >= 0; i--)
         {
-            Logs.RemoveAt(Logs.Count - 1);
+            var entry = entries[i];
+            if (hasLevel && !string.Equals(entry.Level, _levelFilterValue, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            if (hasZone && !entry.Zone.Contains(_zoneFilterValue, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            if (keyword is not null &&
+                !entry.Message.Contains(keyword, StringComparison.OrdinalIgnoreCase) &&
+                !entry.Zone.Contains(keyword, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            (matching ??= new List<LogEntry>(Math.Min(entries.Count, maxVisible))).Add(entry);
+            if (matching.Count >= maxVisible)
+            {
+                break;
+            }
         }
+
+        if (matching is null || matching.Count == 0)
+        {
+            return;
+        }
+
+        if (matching.Count < maxVisible && Logs.Count > 0)
+        {
+            var keep = Math.Min(Logs.Count, maxVisible - matching.Count);
+            for (int i = 0; i < keep; i++)
+            {
+                matching.Add(Logs[i]);
+            }
+        }
+
+        Logs.ReplaceAll(matching);
         VisibleCount = Logs.Count;
     }
 }

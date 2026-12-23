@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CompassDesk α0.9 — 开发参考</title>
+  <title>CompassDesk α1.0 — 开发参考</title>
   <style>
     :root {
       --bg: #000000;
@@ -14,10 +14,10 @@
       --text: #f0f2f6;
       --text-2: #8e95a5;
       --text-3: #5a6070;
-      --accent: #6c9ef8;
-      --accent-soft: rgba(108, 158, 248, 0.14);
+      --accent: #5b8af0;
+      --accent-soft: rgba(91, 138, 240, 0.14);
       --code-bg: #0a0a0c;
-      --font-ui: "Microsoft YaHei UI", "Segoe UI", system-ui, -apple-system, sans-serif;
+      --font-ui: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
       --font-mono: "Cascadia Code", Consolas, "Courier New", monospace;
     }
 
@@ -30,8 +30,8 @@
       --text: #181a20;
       --text-2: #646b7a;
       --text-3: #969dab;
-      --accent: #3b6fd8;
-      --accent-soft: rgba(59, 111, 216, 0.1);
+      --accent: #3b6be0;
+      --accent-soft: rgba(59, 107, 224, 0.1);
       --code-bg: #f3f4f6;
     }
 
@@ -335,7 +335,7 @@
   <nav>
     <div class="brand">
       <span class="brand-name">CompassDesk</span>
-      <span class="brand-ver">α0.9</span>
+      <span class="brand-ver">α1.0</span>
     </div>
     <input class="search" type="search" placeholder="筛选…" oninput="filterDocs(this.value)" />
     <div class="toc" id="toc">
@@ -426,7 +426,7 @@
           <tr><td><code>loadPriority</code></td><td>int</td><td>否</td><td>同层排序，越小越先加载，默认 <code>100</code></td></tr>
           <tr><td><code>entryType</code></td><td>string</td><td>否</td><td><code>IPlugin</code> 实现类全名（留空自动扫描）</td></tr>
           <tr><td><code>moduleType</code></td><td>string</td><td>否</td><td><code>IWorkspaceModule</code> 实现类全名</td></tr>
-          <tr><td><code>minHostVersion</code></td><td>string</td><td>否</td><td>最低宿主版本，如 <code>"α0.9"</code></td></tr>
+          <tr><td><code>minHostVersion</code></td><td>string</td><td>否</td><td>最低宿主版本，如 <code>"α1.0"</code></td></tr>
           <tr><td><code>author</code></td><td>string</td><td>否</td><td>作者名</td></tr>
           <tr><td><code>description</code></td><td>string</td><td>否</td><td>简短描述</td></tr>
         </tbody>
@@ -451,7 +451,7 @@
           <tr><td><code>Reminders</code></td><td><code>IReminderService?</code></td><td>等价于 <code>Services.GetService&lt;IReminderService&gt;()</code></td></tr>
           <tr><td><code>Focus</code></td><td><code>IFocusService?</code></td><td>等价于 <code>Services.GetService&lt;IFocusService&gt;()</code></td></tr>
           <tr><td><code>PluginDataDirectory</code></td><td><code>string</code></td><td>专属数据目录 <code>data/plugins/&lt;id&gt;/</code></td></tr>
-          <tr><td><code>HostVersion</code></td><td><code>string</code></td><td>当前宿主版本，如 <code>"α0.9"</code></td></tr>
+          <tr><td><code>HostVersion</code></td><td><code>string</code></td><td>当前宿主版本，如 <code>"α1.0"</code></td></tr>
         </tbody>
       </table>
       <h3>示例</h3>
@@ -530,7 +530,7 @@ public sealed class HelloPlugin : IPlugin
   "tier": "UserPlugin",
   "entryAssembly": "MyHelloPlugin.dll",
   "entryType": "MyHelloPlugin.HelloPlugin",
-  "minHostVersion": "α0.9"
+  "minHostVersion": "α1.0"
 }</pre>
       </div>
     </section>

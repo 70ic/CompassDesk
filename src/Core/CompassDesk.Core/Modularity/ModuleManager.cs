@@ -23,8 +23,11 @@ public sealed class ModuleManager : IModuleManager
     private readonly string _logDirectory;
 
     private readonly object _lock = new();
+    private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
     private readonly Dictionary<string, ModuleSlot> _slots = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _bootOrder = new();
+    private Dictionary<string, ModulePreference> _prefsCache = new(StringComparer.OrdinalIgnoreCase);
+    private IDisposable? _configSub;
 
     public ModuleManager(
         string dataDirectory,
@@ -43,6 +46,24 @@ public sealed class ModuleManager : IModuleManager
         _diagnostics = diagnostics;
         _localization = localization;
         _logger = diagnostics.CreateZoneLogger("Kernel");
+        RefreshPrefsCache(_configService.Current);
+        _configSub = _eventBus.Subscribe<ConfigChangedEvent>(evt => RefreshPrefsCache(evt.Config));
+    }
+
+    private void RefreshPrefsCache(WorkspaceConfig config)
+    {
+        var map = new Dictionary<string, ModulePreference>(config.ModulePreferences.Count, StringComparer.OrdinalIgnoreCase);
+        foreach (var p in config.ModulePreferences)
+        {
+            if (p is not null && !string.IsNullOrWhiteSpace(p.ModuleId))
+            {
+                map[p.ModuleId] = p.Clone();
+            }
+        }
+        lock (_lock)
+        {
+            _prefsCache = map;
+        }
     }
 
     private string LocText(string key, string fallback) =>
@@ -88,11 +109,9 @@ public sealed class ModuleManager : IModuleManager
 
     public IReadOnlyList<ModuleRuntimeInfo> GetAllModules()
     {
-        var prefs = _configService.Current.ModulePreferences
-            .ToDictionary(p => p.ModuleId, StringComparer.OrdinalIgnoreCase);
-
         lock (_lock)
         {
+            var prefs = _prefsCache;
             return _slots.Values
                 .Select(slot =>
                 {
@@ -137,13 +156,26 @@ public sealed class ModuleManager : IModuleManager
 
     public async Task BootPendingModulesAsync(CancellationToken ct = default)
     {
-        var prefs = _configService.Current.ModulePreferences
-            .ToDictionary(p => p.ModuleId, StringComparer.OrdinalIgnoreCase);
+        await _lifecycleGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await BootPendingModulesCoreAsync(ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
+    }
+
+    private async Task BootPendingModulesCoreAsync(CancellationToken ct)
+    {
+        RefreshPrefsCache(_configService.Current);
 
         List<ModuleSlot> pendingSlots;
         HashSet<string> alreadyKnownIds;
         lock (_lock)
         {
+            var prefs = _prefsCache;
             foreach (var slot in _slots.Values)
             {
                 if (prefs.TryGetValue(slot.ModuleId, out var pref))
@@ -201,12 +233,25 @@ public sealed class ModuleManager : IModuleManager
         foreach (var id in sortedIds)
         {
             var slot = GetSlot(id);
-            if (slot is null || slot.State == ModuleLifecycleState.Faulted)
+            if (slot is null)
             {
                 continue;
             }
 
-            if (!slot.Enabled && !slot.Module.Descriptor.IsCoreModule)
+            ModuleLifecycleState slotState;
+            bool slotEnabled;
+            lock (_lock)
+            {
+                slotState = slot.State;
+                slotEnabled = slot.Enabled;
+            }
+
+            if (slotState == ModuleLifecycleState.Faulted)
+            {
+                continue;
+            }
+
+            if (!slotEnabled && !slot.Module.Descriptor.IsCoreModule)
             {
                 TransitionState(slot, ModuleLifecycleState.Disabled, "配置中已禁用");
                 _logger.Information("模块 {ModuleId} ({Name}) 已禁用，跳过启动。", id, slot.Module.Descriptor.DisplayName);
@@ -237,142 +282,202 @@ public sealed class ModuleManager : IModuleManager
 
     public async Task UnregisterModuleAsync(string moduleId, CancellationToken ct = default)
     {
-        ModuleSlot? slot;
-        lock (_lock)
+        await _lifecycleGate.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            if (!_slots.TryGetValue(moduleId, out slot))
+            ModuleSlot? slot;
+            ModuleLifecycleState state;
+            bool isInitialized;
+            lock (_lock)
             {
-                return;
+                if (!_slots.TryGetValue(moduleId, out slot))
+                {
+                    return;
+                }
+                state = slot.State;
+                isInitialized = slot.IsInitialized;
             }
-        }
 
-        var ctx = CreateContext(slot.ModuleId);
-        if (slot.State == ModuleLifecycleState.Running)
+            var ctx = CreateContext(slot.ModuleId);
+            if (state == ModuleLifecycleState.Running)
+            {
+                try
+                {
+                    await slot.Module.StopAsync(ctx, ct).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    _logger.Error(ex, "卸载模块 {ModuleId} 时 StopAsync 异常", moduleId);
+                }
+            }
+
+            if (isInitialized)
+            {
+                try
+                {
+                    await slot.Module.ShutdownAsync(ctx, ct).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    _logger.Error(ex, "卸载模块 {ModuleId} 时 ShutdownAsync 异常", moduleId);
+                }
+            }
+
+            ModuleLifecycleState prev;
+            lock (_lock)
+            {
+                prev = slot.State;
+                _slots.Remove(moduleId);
+                _bootOrder.RemoveAll(id => string.Equals(id, moduleId, StringComparison.OrdinalIgnoreCase));
+            }
+
+            _eventBus.Publish(new ModuleStateChangedEvent(moduleId, prev, ModuleLifecycleState.Stopped, "模块已卸载"));
+            _logger.Information("已动态注销模块: {ModuleId}", moduleId);
+        }
+        finally
         {
-            try
-            {
-                await slot.Module.StopAsync(ctx, ct).ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                _logger.Error(ex, "卸载模块 {ModuleId} 时 StopAsync 异常", moduleId);
-            }
+            _lifecycleGate.Release();
         }
-
-        if (slot.IsInitialized)
-        {
-            try
-            {
-                await slot.Module.ShutdownAsync(ctx, ct).ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                _logger.Error(ex, "卸载模块 {ModuleId} 时 ShutdownAsync 异常", moduleId);
-            }
-        }
-
-        var prev = slot.State;
-        lock (_lock)
-        {
-            _slots.Remove(moduleId);
-            _bootOrder.RemoveAll(id => string.Equals(id, moduleId, StringComparison.OrdinalIgnoreCase));
-        }
-
-        _eventBus.Publish(new ModuleStateChangedEvent(moduleId, prev, ModuleLifecycleState.Stopped, "模块已卸载"));
-        _logger.Information("已动态注销模块: {ModuleId}", moduleId);
     }
 
     public async Task<ModuleOperationResult> EnableAndStartModuleAsync(string moduleId, CancellationToken ct = default)
     {
-        var slot = GetSlot(moduleId);
-        if (slot is null)
+        await _lifecycleGate.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            return new ModuleOperationResult(false, LocFormat("moduleOp.notFound", "未找到模块: {0}", moduleId), ModuleLifecycleState.Stopped);
-        }
+            var slot = GetSlot(moduleId);
+            if (slot is null)
+            {
+                return new ModuleOperationResult(false, LocFormat("moduleOp.notFound", "未找到模块: {0}", moduleId), ModuleLifecycleState.Stopped);
+            }
 
-        if (slot.State == ModuleLifecycleState.Running)
+            ModuleLifecycleState state;
+            int order;
+            lock (_lock)
+            {
+                state = slot.State;
+                order = slot.Order;
+            }
+
+            if (state == ModuleLifecycleState.Running)
+            {
+                return new ModuleOperationResult(true, LocFormat("moduleOp.alreadyRunning", "模块「{0}」已在运行中。", LocModuleName(slot.Module.Descriptor)), state);
+            }
+
+            var unreadyDep = slot.Module.Descriptor.Dependencies
+                .FirstOrDefault(dep => !IsModuleRunning(dep));
+            if (unreadyDep is not null)
+            {
+                var depSlot = GetSlot(unreadyDep);
+                var depName = depSlot is not null ? LocModuleName(depSlot.Module.Descriptor) : unreadyDep;
+                var msg = LocFormat("moduleOp.depNotRunning", "无法启动「{0}」：依赖模块「{1}」({2}) 尚未运行。", LocModuleName(slot.Module.Descriptor), depName, unreadyDep);
+                _logger.Warning(msg);
+                return new ModuleOperationResult(false, msg, state);
+            }
+
+            await PersistModuleEnabledAsync(moduleId, enabled: true, order, ct).ConfigureAwait(false);
+            lock (_lock)
+            {
+                slot.Enabled = true;
+            }
+
+            var ok = await BootSingleSlotAsync(slot, ct).ConfigureAwait(false);
+            string? lastError;
+            lock (_lock)
+            {
+                state = slot.State;
+                lastError = slot.LastError;
+            }
+            if (!ok)
+            {
+                return new ModuleOperationResult(false, LocFormat("moduleOp.startFailed", "启动失败：{0}", lastError ?? string.Empty), state);
+            }
+
+            return new ModuleOperationResult(true, LocFormat("moduleOp.started", "已启动模块「{0}」。", LocModuleName(slot.Module.Descriptor)), state);
+        }
+        finally
         {
-            return new ModuleOperationResult(true, LocFormat("moduleOp.alreadyRunning", "模块「{0}」已在运行中。", LocModuleName(slot.Module.Descriptor)), slot.State);
+            _lifecycleGate.Release();
         }
-
-        var unreadyDep = slot.Module.Descriptor.Dependencies
-            .FirstOrDefault(dep => !IsModuleRunning(dep));
-        if (unreadyDep is not null)
-        {
-            var depSlot = GetSlot(unreadyDep);
-            var depName = depSlot is not null ? LocModuleName(depSlot.Module.Descriptor) : unreadyDep;
-            var msg = LocFormat("moduleOp.depNotRunning", "无法启动「{0}」：依赖模块「{1}」({2}) 尚未运行。", LocModuleName(slot.Module.Descriptor), depName, unreadyDep);
-            _logger.Warning(msg);
-            return new ModuleOperationResult(false, msg, slot.State);
-        }
-
-        await PersistModuleEnabledAsync(moduleId, enabled: true, slot.Order, ct).ConfigureAwait(false);
-        slot.Enabled = true;
-
-        var ok = await BootSingleSlotAsync(slot, ct).ConfigureAwait(false);
-        if (!ok)
-        {
-            return new ModuleOperationResult(false, LocFormat("moduleOp.startFailed", "启动失败：{0}", slot.LastError ?? string.Empty), slot.State);
-        }
-
-        return new ModuleOperationResult(true, LocFormat("moduleOp.started", "已启动模块「{0}」。", LocModuleName(slot.Module.Descriptor)), slot.State);
     }
 
     public async Task<ModuleOperationResult> StopAndDisableModuleAsync(string moduleId, CancellationToken ct = default)
     {
-        var slot = GetSlot(moduleId);
-        if (slot is null)
+        await _lifecycleGate.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            return new ModuleOperationResult(false, LocFormat("moduleOp.notFound", "未找到模块: {0}", moduleId), ModuleLifecycleState.Stopped);
-        }
-
-        if (slot.Module.Descriptor.IsCoreModule)
-        {
-            var msg = LocFormat("moduleOp.coreCannotDisable", "核心模块「{0}」不允许停用。", LocModuleName(slot.Module.Descriptor));
-            _logger.Warning(msg);
-            return new ModuleOperationResult(false, msg, slot.State);
-        }
-
-        List<ModuleSlot> dependents;
-        lock (_lock)
-        {
-            dependents = _slots.Values
-                .Where(s => s.State == ModuleLifecycleState.Running &&
-                            s.Module.Descriptor.Dependencies.Contains(moduleId, StringComparer.OrdinalIgnoreCase))
-                .ToList();
-        }
-
-        if (dependents.Count > 0)
-        {
-            var names = string.Join(", ", dependents.Select(d => $"{LocModuleName(d.Module.Descriptor)}({d.ModuleId})"));
-            var msg = LocFormat("moduleOp.hasDependents", "无法停用「{0}」：以下运行中模块强依赖它：{1}。", LocModuleName(slot.Module.Descriptor), names);
-            _logger.Warning(msg);
-            return new ModuleOperationResult(false, msg, slot.State);
-        }
-
-        if (slot.State == ModuleLifecycleState.Running)
-        {
-            try
+            var slot = GetSlot(moduleId);
+            if (slot is null)
             {
-                var ctx = CreateContext(slot.ModuleId);
-                await slot.Module.StopAsync(ctx, ct).ConfigureAwait(false);
+                return new ModuleOperationResult(false, LocFormat("moduleOp.notFound", "未找到模块: {0}", moduleId), ModuleLifecycleState.Stopped);
             }
-            catch (Exception ex)
+
+            ModuleLifecycleState state;
+            int order;
+            lock (_lock)
             {
-                slot.LastError = ex.Message;
-                TransitionState(slot, ModuleLifecycleState.Faulted, ex.Message);
-                _logger.Error(ex, "停止模块 {ModuleId} 时发生异常", moduleId);
-                return new ModuleOperationResult(false, LocFormat("moduleOp.stopException", "停止模块时异常：{0}", ex.Message), slot.State);
+                state = slot.State;
+                order = slot.Order;
             }
+
+            if (slot.Module.Descriptor.IsCoreModule)
+            {
+                var msg = LocFormat("moduleOp.coreCannotDisable", "核心模块「{0}」不允许停用。", LocModuleName(slot.Module.Descriptor));
+                _logger.Warning(msg);
+                return new ModuleOperationResult(false, msg, state);
+            }
+
+            List<ModuleSlot> dependents;
+            lock (_lock)
+            {
+                dependents = _slots.Values
+                    .Where(s => s.State == ModuleLifecycleState.Running &&
+                                s.Module.Descriptor.Dependencies.Contains(moduleId, StringComparer.OrdinalIgnoreCase))
+                    .ToList();
+            }
+
+            if (dependents.Count > 0)
+            {
+                var names = string.Join(", ", dependents.Select(d => $"{LocModuleName(d.Module.Descriptor)}({d.ModuleId})"));
+                var msg = LocFormat("moduleOp.hasDependents", "无法停用「{0}」：以下运行中模块强依赖它：{1}。", LocModuleName(slot.Module.Descriptor), names);
+                _logger.Warning(msg);
+                return new ModuleOperationResult(false, msg, state);
+            }
+
+            if (state == ModuleLifecycleState.Running)
+            {
+                try
+                {
+                    var ctx = CreateContext(slot.ModuleId);
+                    await slot.Module.StopAsync(ctx, ct).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    lock (_lock)
+                    {
+                        slot.LastError = ex.Message;
+                    }
+                    TransitionState(slot, ModuleLifecycleState.Faulted, ex.Message);
+                    _logger.Error(ex, "停止模块 {ModuleId} 时发生异常", moduleId);
+                    return new ModuleOperationResult(false, LocFormat("moduleOp.stopException", "停止模块时异常：{0}", ex.Message), ModuleLifecycleState.Faulted);
+                }
+            }
+
+            lock (_lock)
+            {
+                slot.Enabled = false;
+                slot.LastError = null;
+            }
+            await PersistModuleEnabledAsync(moduleId, enabled: false, order, ct).ConfigureAwait(false);
+            TransitionState(slot, ModuleLifecycleState.Disabled, "用户手动停用");
+            _logger.Information("已热停用模块: {ModuleId} ({Name})", moduleId, slot.Module.Descriptor.DisplayName);
+
+            return new ModuleOperationResult(true, LocFormat("moduleOp.stopped", "已停用模块「{0}」。", LocModuleName(slot.Module.Descriptor)), ModuleLifecycleState.Disabled);
         }
-
-        slot.Enabled = false;
-        slot.LastError = null;
-        await PersistModuleEnabledAsync(moduleId, enabled: false, slot.Order, ct).ConfigureAwait(false);
-        TransitionState(slot, ModuleLifecycleState.Disabled, "用户手动停用");
-        _logger.Information("已热停用模块: {ModuleId} ({Name})", moduleId, slot.Module.Descriptor.DisplayName);
-
-        return new ModuleOperationResult(true, LocFormat("moduleOp.stopped", "已停用模块「{0}」。", LocModuleName(slot.Module.Descriptor)), slot.State);
+        finally
+        {
+            _lifecycleGate.Release();
+        }
     }
 
     public async Task MoveModuleAsync(string moduleId, int direction, CancellationToken ct = default)
@@ -382,44 +487,52 @@ public sealed class ModuleManager : IModuleManager
             return;
         }
 
-        var ordered = GetAllModules().ToList();
-        var index = ordered.FindIndex(m => string.Equals(m.Descriptor.ModuleId, moduleId, StringComparison.OrdinalIgnoreCase));
-        if (index < 0)
+        await _lifecycleGate.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            return;
-        }
-
-        var targetIndex = Math.Clamp(index + (direction > 0 ? 1 : -1), 0, ordered.Count - 1);
-        if (targetIndex == index)
-        {
-            return;
-        }
-
-        (ordered[index], ordered[targetIndex]) = (ordered[targetIndex], ordered[index]);
-
-        await _configService.UpdateAsync(cfg =>
-        {
-            cfg.ModulePreferences = ordered.Select((m, i) => new ModulePreference
+            var ordered = GetAllModules().ToList();
+            var index = ordered.FindIndex(m => string.Equals(m.Descriptor.ModuleId, moduleId, StringComparison.OrdinalIgnoreCase));
+            if (index < 0)
             {
-                ModuleId = m.Descriptor.ModuleId,
-                Enabled = m.Enabled,
-                Order = i
-            }).ToList();
-        }, ct).ConfigureAwait(false);
+                return;
+            }
 
-        lock (_lock)
-        {
-            for (int i = 0; i < ordered.Count; i++)
+            var targetIndex = Math.Clamp(index + (direction > 0 ? 1 : -1), 0, ordered.Count - 1);
+            if (targetIndex == index)
             {
-                if (_slots.TryGetValue(ordered[i].Descriptor.ModuleId, out var slot))
+                return;
+            }
+
+            (ordered[index], ordered[targetIndex]) = (ordered[targetIndex], ordered[index]);
+
+            await _configService.UpdateAsync(cfg =>
+            {
+                cfg.ModulePreferences = ordered.Select((m, i) => new ModulePreference
                 {
-                    slot.Order = i;
+                    ModuleId = m.Descriptor.ModuleId,
+                    Enabled = m.Enabled,
+                    Order = i
+                }).ToList();
+            }, ct).ConfigureAwait(false);
+
+            lock (_lock)
+            {
+                for (int i = 0; i < ordered.Count; i++)
+                {
+                    if (_slots.TryGetValue(ordered[i].Descriptor.ModuleId, out var slot))
+                    {
+                        slot.Order = i;
+                    }
                 }
             }
-        }
 
-        _logger.Information("模块顺序已调整: {ModuleId} -> 位置 {Index}", moduleId, targetIndex);
-        _eventBus.Publish(new ModulesOrderChangedEvent());
+            _logger.Information("模块顺序已调整: {ModuleId} -> 位置 {Index}", moduleId, targetIndex);
+            _eventBus.Publish(new ModulesOrderChangedEvent());
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
     }
 
     public async Task<IReadOnlyList<ModuleHealthReport>> CheckAllHealthAsync(CancellationToken ct = default)
@@ -428,13 +541,21 @@ public sealed class ModuleManager : IModuleManager
         List<ModuleSlot> snapshot;
         lock (_lock)
         {
-            snapshot = _slots.Values.ToList();
+            snapshot = _slots.Values.OrderBy(s => s.Order).ToList();
         }
 
-        foreach (var slot in snapshot.OrderBy(s => s.Order))
+        foreach (var slot in snapshot)
         {
+            ModuleLifecycleState state;
+            string? lastError;
+            lock (_lock)
+            {
+                state = slot.State;
+                lastError = slot.LastError;
+            }
+
             ModuleHealthReport report;
-            if (slot.State == ModuleLifecycleState.Disabled)
+            if (state == ModuleLifecycleState.Disabled)
             {
                 report = new ModuleHealthReport
                 {
@@ -443,13 +564,13 @@ public sealed class ModuleManager : IModuleManager
                     Summary = LocText("health.module.disabled", "模块当前已停用")
                 };
             }
-            else if (slot.State == ModuleLifecycleState.Faulted)
+            else if (state == ModuleLifecycleState.Faulted)
             {
                 report = new ModuleHealthReport
                 {
                     ModuleId = slot.ModuleId,
                     Status = HealthStatus.Unhealthy,
-                    Summary = slot.LastError ?? LocText("health.module.faulted", "模块处于故障状态")
+                    Summary = lastError ?? LocText("health.module.faulted", "模块处于故障状态")
                 };
             }
             else
@@ -470,7 +591,10 @@ public sealed class ModuleManager : IModuleManager
                 }
             }
 
-            slot.LastHealth = report;
+            lock (_lock)
+            {
+                slot.LastHealth = report;
+            }
             reports.Add(report);
 
             if (report.Status != HealthStatus.Healthy)
@@ -485,47 +609,66 @@ public sealed class ModuleManager : IModuleManager
 
     public async Task ShutdownAllAsync(CancellationToken ct = default)
     {
-        List<string> reverseOrder;
-        lock (_lock)
+        await _lifecycleGate.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            reverseOrder = _bootOrder.Count > 0
-                ? _bootOrder.AsEnumerable().Reverse().ToList()
-                : _slots.Keys.Reverse().ToList();
+            _configSub?.Dispose();
+            _configSub = null;
+
+            List<string> reverseOrder;
+            lock (_lock)
+            {
+                reverseOrder = _bootOrder.Count > 0
+                    ? _bootOrder.AsEnumerable().Reverse().ToList()
+                    : _slots.Keys.Reverse().ToList();
+            }
+
+            foreach (var id in reverseOrder)
+            {
+                var slot = GetSlot(id);
+                if (slot is null)
+                {
+                    continue;
+                }
+
+                ModuleLifecycleState state;
+                bool isInitialized;
+                lock (_lock)
+                {
+                    state = slot.State;
+                    isInitialized = slot.IsInitialized;
+                }
+
+                var ctx = CreateContext(slot.ModuleId);
+                if (state == ModuleLifecycleState.Running)
+                {
+                    try
+                    {
+                        await slot.Module.StopAsync(ctx, ct).ConfigureAwait(false);
+                        TransitionState(slot, ModuleLifecycleState.Stopped, "宿主关闭");
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.Error(ex, "关闭阶段停止模块 {ModuleId} 失败", id);
+                    }
+                }
+
+                if (isInitialized)
+                {
+                    try
+                    {
+                        await slot.Module.ShutdownAsync(ctx, ct).ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.Error(ex, "关闭阶段卸载模块 {ModuleId} 失败", id);
+                    }
+                }
+            }
         }
-
-        foreach (var id in reverseOrder)
+        finally
         {
-            var slot = GetSlot(id);
-            if (slot is null)
-            {
-                continue;
-            }
-
-            var ctx = CreateContext(slot.ModuleId);
-            if (slot.State == ModuleLifecycleState.Running)
-            {
-                try
-                {
-                    await slot.Module.StopAsync(ctx, ct).ConfigureAwait(false);
-                    TransitionState(slot, ModuleLifecycleState.Stopped, "宿主关闭");
-                }
-                catch (Exception ex)
-                {
-                    _logger.Error(ex, "关闭阶段停止模块 {ModuleId} 失败", id);
-                }
-            }
-
-            if (slot.IsInitialized)
-            {
-                try
-                {
-                    await slot.Module.ShutdownAsync(ctx, ct).ConfigureAwait(false);
-                }
-                catch (Exception ex)
-                {
-                    _logger.Error(ex, "关闭阶段卸载模块 {ModuleId} 失败", id);
-                }
-            }
+            _lifecycleGate.Release();
         }
     }
 
@@ -536,35 +679,56 @@ public sealed class ModuleManager : IModuleManager
 
         try
         {
-            if (!slot.IsConfigured)
+            bool isConfigured;
+            bool isInitialized;
+            lock (_lock)
+            {
+                isConfigured = slot.IsConfigured;
+                isInitialized = slot.IsInitialized;
+            }
+
+            if (!isConfigured)
             {
                 slot.Module.ConfigureServices(_services, ctx);
-                slot.IsConfigured = true;
+                lock (_lock)
+                {
+                    slot.IsConfigured = true;
+                }
                 TransitionState(slot, ModuleLifecycleState.Configured);
             }
 
-            if (!slot.IsInitialized)
+            if (!isInitialized)
             {
                 await slot.Module.InitializeAsync(ctx, ct).ConfigureAwait(false);
-                slot.IsInitialized = true;
+                lock (_lock)
+                {
+                    slot.IsInitialized = true;
+                }
                 TransitionState(slot, ModuleLifecycleState.Initialized);
             }
 
             await slot.Module.StartAsync(ctx, ct).ConfigureAwait(false);
             sw.Stop();
-            slot.StartupDurationMs = sw.ElapsedMilliseconds;
-            slot.LastError = null;
-            TransitionState(slot, ModuleLifecycleState.Running, $"启动耗时 {slot.StartupDurationMs} ms");
+            long elapsed = sw.ElapsedMilliseconds;
+            lock (_lock)
+            {
+                slot.StartupDurationMs = elapsed;
+                slot.LastError = null;
+            }
+            TransitionState(slot, ModuleLifecycleState.Running, $"启动耗时 {elapsed} ms");
 
             _logger.Information("模块已启动: {ModuleId} ({Name} v{Version}) 耗时 {Ms} ms",
-                slot.ModuleId, slot.Module.Descriptor.DisplayName, slot.Module.Descriptor.Version, slot.StartupDurationMs);
+                slot.ModuleId, slot.Module.Descriptor.DisplayName, slot.Module.Descriptor.Version, elapsed);
             return true;
         }
         catch (Exception ex)
         {
             sw.Stop();
-            slot.StartupDurationMs = sw.ElapsedMilliseconds;
-            slot.LastError = ex.Message;
+            lock (_lock)
+            {
+                slot.StartupDurationMs = sw.ElapsedMilliseconds;
+                slot.LastError = ex.Message;
+            }
             TransitionState(slot, ModuleLifecycleState.Faulted, ex.Message);
             _logger.Error(ex, "模块 {ModuleId} ({Name}) 启动失败", slot.ModuleId, slot.Module.Descriptor.DisplayName);
             return false;
@@ -724,14 +888,21 @@ public sealed class ModuleManager : IModuleManager
     {
         var slot = GetSlot(moduleId);
         if (slot is null) return;
-        slot.LastError = error;
+        lock (_lock)
+        {
+            slot.LastError = error;
+        }
         TransitionState(slot, ModuleLifecycleState.Faulted, error);
     }
 
     private void TransitionState(ModuleSlot slot, ModuleLifecycleState newState, string? reason = null)
     {
-        var prev = slot.State;
-        slot.State = newState;
+        ModuleLifecycleState prev;
+        lock (_lock)
+        {
+            prev = slot.State;
+            slot.State = newState;
+        }
         if (prev != newState)
         {
             _eventBus.Publish(new ModuleStateChangedEvent(slot.ModuleId, prev, newState, reason));

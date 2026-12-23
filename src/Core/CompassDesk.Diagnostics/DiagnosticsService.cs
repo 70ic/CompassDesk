@@ -23,7 +23,7 @@ public sealed class DiagnosticsService : IDiagnosticsService, IDisposable
     private readonly InMemoryLogSink _memorySink;
     private readonly Logger _rootLogger;
     private readonly bool _setAsGlobalLogger;
-    private bool _disposed;
+    private int _disposed;
 
     public string LogDirectory { get; }
 
@@ -122,35 +122,7 @@ public sealed class DiagnosticsService : IDiagnosticsService, IDisposable
         string? searchKeyword = null,
         int maxCount = 500)
     {
-        IEnumerable<LogEntry> query = _memorySink.Snapshot();
-
-        if (!string.IsNullOrWhiteSpace(levelFilter) &&
-            !string.Equals(levelFilter, "All", StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(levelFilter, "全部", StringComparison.OrdinalIgnoreCase))
-        {
-            query = query.Where(e => string.Equals(e.Level, levelFilter, StringComparison.OrdinalIgnoreCase));
-        }
-
-        if (!string.IsNullOrWhiteSpace(zoneFilter) &&
-            !string.Equals(zoneFilter, "All", StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(zoneFilter, "全部", StringComparison.OrdinalIgnoreCase))
-        {
-            query = query.Where(e => e.Zone.Contains(zoneFilter, StringComparison.OrdinalIgnoreCase));
-        }
-
-        if (!string.IsNullOrWhiteSpace(searchKeyword))
-        {
-            var kw = searchKeyword.Trim();
-            query = query.Where(e =>
-                e.Message.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
-                e.Zone.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
-                (e.Exception?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false));
-        }
-
-        return query
-            .TakeLast(Math.Max(1, maxCount))
-            .Reverse()
-            .ToList();
+        return _memorySink.QueryRecent(levelFilter, zoneFilter, searchKeyword, maxCount);
     }
 
     public void ClearInMemoryLogs()
@@ -163,6 +135,11 @@ public sealed class DiagnosticsService : IDiagnosticsService, IDisposable
         string? extraSummary = null,
         CancellationToken ct = default)
     {
+        if (string.IsNullOrWhiteSpace(destinationPath))
+        {
+            throw new ArgumentException("导出路径不能为空。", nameof(destinationPath));
+        }
+
         var fullDest = Path.GetFullPath(destinationPath);
         var dir = Path.GetDirectoryName(fullDest);
         if (!string.IsNullOrWhiteSpace(dir))
@@ -194,16 +171,39 @@ public sealed class DiagnosticsService : IDiagnosticsService, IDisposable
         sb.AppendLine("--- 日志目录文件清单 ---");
         if (Directory.Exists(LogDirectory))
         {
-            foreach (var file in Directory.GetFiles(LogDirectory).OrderByDescending(File.GetLastWriteTimeUtc))
+            try
             {
-                var info = new FileInfo(file);
-                sb.AppendLine($"  {info.Name}  ({info.Length:N0} bytes, {info.LastWriteTime:yyyy-MM-dd HH:mm:ss})");
+                var logFiles = new List<FileInfo>();
+                foreach (var file in Directory.GetFiles(LogDirectory))
+                {
+                    try
+                    {
+                        logFiles.Add(new FileInfo(file));
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                    }
+                }
+                foreach (var info in logFiles.OrderByDescending(f => f.LastWriteTimeUtc))
+                {
+                    try
+                    {
+                        sb.AppendLine($"  {info.Name}  ({info.Length:N0} bytes, {info.LastWriteTime:yyyy-MM-dd HH:mm:ss})");
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                sb.AppendLine($"  (无法枚举日志目录: {ex.Message})");
             }
         }
         sb.AppendLine();
 
         sb.AppendLine("--- 最近内存日志（最多 500 条，倒序） ---");
-        var recent = _memorySink.Snapshot().TakeLast(500).Reverse().ToList();
+        var recent = _memorySink.QueryRecent(maxCount: 500);
         foreach (var entry in recent)
         {
             sb.AppendLine($"[{entry.Timestamp:yyyy-MM-dd HH:mm:ss.fff} {entry.Level}] [T{entry.ThreadId}] [{entry.Zone}] {entry.Message}");
@@ -219,12 +219,11 @@ public sealed class DiagnosticsService : IDiagnosticsService, IDisposable
 
     public void FlushAndClose()
     {
-        if (_disposed)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
         {
             return;
         }
 
-        _disposed = true;
         CreateZoneLogger("Diagnostics").Information("Serilog 日志系统正在刷盘并关闭。");
         _rootLogger.Dispose();
         if (_setAsGlobalLogger)

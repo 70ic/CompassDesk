@@ -22,8 +22,13 @@ public sealed class WayfinderTests
         Assert.True(WayfinderScoring.Score(prefix, "notes") > WayfinderScoring.Score(pathOnly, "notes"));
 
         var crumb = WayfinderScoring.BuildBreadcrumb(@"F:\Documents\dsh workspace\CompassDesk");
-        Assert.Contains("›", crumb);
-        Assert.Contains("CompassDesk", crumb);
+        Assert.Equal("F: › Documents › dsh workspace › CompassDesk", crumb);
+
+        var deepCrumb = WayfinderScoring.BuildBreadcrumb(@"C:\a\b\c\d\e\f\g\file.txt");
+        Assert.Equal("C: › a › … › g › file.txt", deepCrumb);
+
+        var urlCrumb = WayfinderScoring.BuildBreadcrumb("compassdesk://zone/focus/start");
+        Assert.Equal("compassdesk › zone›focus›start", urlCrumb);
     }
 
     [Fact]

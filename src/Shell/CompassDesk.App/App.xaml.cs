@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using CompassDesk.App.Bootstrap;
 using CompassDesk.App.Localization;
+using CompassDesk.App.Mvvm;
 using CompassDesk.App.Themes;
 using CompassDesk.App.ViewModels;
 using CompassDesk.Contracts.Models;
@@ -27,7 +28,7 @@ public partial class App : Application
             {
                 MessageBox.Show(
                     Loc.F("common.unhandledException", args.Exception.Message),
-                    Loc.F("common.errorTitle", "CompassDesk α0.9"),
+                    Loc.F("common.errorTitle", "CompassDesk α1.0"),
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
             }
@@ -45,6 +46,8 @@ public partial class App : Application
         try
         {
             _host = new WorkspaceHost(dataDirectoryOverride: dataDirOverride);
+            AsyncRelayCommand.UnhandledExceptionHandler = ex =>
+                _host?.HostLogger.Error(ex, "异步命令执行未捕获异常");
             await _host.StartAsync(runInitialIndexRebuild: !isSmokeTest);
             Loc.Instance.Attach(_host.Localization, Dispatcher);
 
@@ -86,7 +89,7 @@ public partial class App : Application
                 return;
             }
 
-            MessageBox.Show(Loc.F("common.startupFailed", ex.Message), "CompassDesk α0.9", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(Loc.F("common.startupFailed", ex.Message), "CompassDesk α1.0", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
         }
     }
@@ -113,14 +116,16 @@ public partial class App : Application
                 "自检失败: modules={Running}/{Total} unhealthy={Unhealthy} builtIn={BuiltIn} user={User} hasLogs={HasLogs} rootLeaksModule={Leaks}",
                 runningModules, allModules.Count, unhealthyCount, builtInLoaded, userLoaded, hasLogFiles, rootLeaksModule);
             await host.DisposeAsync();
+            _host = null;
             Shutdown(2);
             return;
         }
 
         host.HostLogger.Information(
-            "自检通过 (--smoke-test): CompassDesk α0.9 三阶段加载验证成功（本体 5 核心模块 + Stage 2 本体模块 {BuiltIn} + Stage 3 用户扩展 {User}，健康检查全绿，根目录无模块 DLL 泄露）。",
+            "自检通过 (--smoke-test): CompassDesk α1.0 三阶段加载验证成功（本体 5 核心模块 + Stage 2 本体模块 {BuiltIn} + Stage 3 用户扩展 {User}，健康检查全绿，根目录无模块 DLL 泄露）。",
             builtInLoaded, userLoaded);
         await host.DisposeAsync();
+        _host = null;
         Shutdown(0);
     }
 

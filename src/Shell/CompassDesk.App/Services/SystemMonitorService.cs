@@ -48,9 +48,12 @@ public sealed class SystemMonitorService : IDisposable
 
     private readonly ILogger _logger;
     private readonly CancellationTokenSource _cts = new();
+    private readonly SemaphoreSlim _wakeSignal = new(0, 1);
+    private readonly SemaphoreSlim _trimGate = new(1, 1);
     private readonly Task _pollTask;
     private readonly Dictionary<string, double> _usageByEngine = new(StringComparer.OrdinalIgnoreCase);
     private volatile bool _paused;
+    private long _lastSampleTickMs;
 
     private FILETIME _prevIdle;
     private FILETIME _prevKernel;
@@ -77,12 +80,32 @@ public sealed class SystemMonitorService : IDisposable
         _pollTask = Task.Run(() => PollLoopAsync(Math.Max(500, intervalMs), token));
     }
 
-    public void SetPaused(bool paused) => _paused = paused;
+    public void SetPaused(bool paused)
+    {
+        var wasPaused = _paused;
+        _paused = paused;
+        if (wasPaused && !paused && Volatile.Read(ref _disposed) == 0 &&
+            Environment.TickCount64 - Volatile.Read(ref _lastSampleTickMs) >= 500)
+        {
+            try
+            {
+                if (_wakeSignal.CurrentCount == 0)
+                {
+                    _wakeSignal.Release();
+                }
+            }
+            catch (SemaphoreFullException) { }
+            catch (ObjectDisposedException) { }
+        }
+    }
 
     public async Task<MemoryCleanupResult> TrimMemorySafelyAsync(CancellationToken ct = default)
     {
-        return await Task.Run(() =>
+        await _trimGate.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
+            return await Task.Run(() =>
+            {
             var before = ReadMemoryStatus();
             var availBefore = before.ullAvailPhys;
 
@@ -179,8 +202,13 @@ public sealed class SystemMonitorService : IDisposable
             _logger.Information("安全内存整理完成: 释放 {FreedMb:F1} MB | 整理进程数 {Trimmed} | 当前内存 {MemPct}%",
                 freedMb, trimmed, snapshot.MemoryPercent);
 
-            return new MemoryCleanupResult(freedMb, trimmed, snapshot);
-        }, ct).ConfigureAwait(false);
+                return new MemoryCleanupResult(freedMb, trimmed, snapshot);
+            }, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _trimGate.Release();
+        }
     }
 
     private async Task PollLoopAsync(int intervalMs, CancellationToken ct)
@@ -190,11 +218,12 @@ public sealed class SystemMonitorService : IDisposable
             // PDH 初始化和采样都在同一后台任务中进行。
             ct.ThrowIfCancellationRequested();
             InitializeGpuCounter();
-            using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(intervalMs));
-            while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+            while (!ct.IsCancellationRequested)
             {
+                await _wakeSignal.WaitAsync(intervalMs, ct).ConfigureAwait(false);
                 if (_paused) continue;
                 var snap = CreateSnapshot(SampleCpuPercent(), ReadMemoryStatus(), SampleGpuPercent());
+                Volatile.Write(ref _lastSampleTickMs, Environment.TickCount64);
                 if (ct.IsCancellationRequested) return;
                 Latest = snap;
                 MetricsUpdated?.Invoke(snap);
@@ -340,13 +369,30 @@ public sealed class SystemMonitorService : IDisposable
             if (count > _gpuBufferSize / structSize) return null;
             _usageByEngine.Clear();
             double maxEngine = 0;
+            var useDirectRead = IntPtr.Size == 8 && structSize == 24;
             for (int i = 0; i < count; i++)
             {
-                var item = Marshal.PtrToStructure<PDH_FMT_COUNTERVALUE_ITEM>(IntPtr.Add(_gpuBuffer, i * structSize));
-                var usage = item.FmtValue.doubleValue;
-                if (item.FmtValue.CStatus is not (0 or 1) || usage <= 0 || !double.IsFinite(usage)) continue;
+                var itemPtr = IntPtr.Add(_gpuBuffer, i * structSize);
+                uint cStatus;
+                double usage;
+                IntPtr namePtr;
+                if (useDirectRead)
+                {
+                    cStatus = (uint)Marshal.ReadInt32(itemPtr, 8);
+                    usage = BitConverter.Int64BitsToDouble(Marshal.ReadInt64(itemPtr, 16));
+                    if (cStatus is not (0 or 1) || usage <= 0 || !double.IsFinite(usage)) continue;
+                    namePtr = Marshal.ReadIntPtr(itemPtr, 0);
+                }
+                else
+                {
+                    var item = Marshal.PtrToStructure<PDH_FMT_COUNTERVALUE_ITEM>(itemPtr);
+                    cStatus = item.FmtValue.CStatus;
+                    usage = item.FmtValue.doubleValue;
+                    if (cStatus is not (0 or 1) || usage <= 0 || !double.IsFinite(usage)) continue;
+                    namePtr = item.szName;
+                }
 
-                var name = Marshal.PtrToStringUni(item.szName);
+                var name = Marshal.PtrToStringUni(namePtr);
                 if (string.IsNullOrEmpty(name)) continue;
                 var pos = name.IndexOf("_luid_", StringComparison.OrdinalIgnoreCase);
                 if (pos < 0) pos = name.IndexOf("_eng_", StringComparison.OrdinalIgnoreCase);
@@ -368,7 +414,11 @@ public sealed class SystemMonitorService : IDisposable
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         _cts.Cancel();
-        _ = _pollTask.ContinueWith(_ => _cts.Dispose(), TaskScheduler.Default);
+        _ = _pollTask.ContinueWith(_ =>
+        {
+            _cts.Dispose();
+            _wakeSignal.Dispose();
+        }, TaskScheduler.Default);
     }
 
     [StructLayout(LayoutKind.Sequential)]

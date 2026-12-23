@@ -13,6 +13,7 @@ public sealed class LocalFileIndexSource : IWayfinderSource
     private readonly IWorkspaceConfigService _configService;
     private readonly ILogger _logger;
     private readonly object _lock = new();
+    private readonly SemaphoreSlim _ioGate = new(1, 1);
     private IReadOnlyList<WayfinderEntry> _cachedEntries = Array.Empty<WayfinderEntry>();
     private bool _hasCache;
     private static readonly EnumerationOptions Directories = new()
@@ -39,6 +40,7 @@ public sealed class LocalFileIndexSource : IWayfinderSource
 
     public async Task LoadCacheAsync(CancellationToken ct = default)
     {
+        await _ioGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             var cached = await JsonFileStore.LoadAsync<List<WayfinderEntry>>(_cachePath, ct).ConfigureAwait(false);
@@ -56,48 +58,60 @@ public sealed class LocalFileIndexSource : IWayfinderSource
         {
             _logger.Warning(ex, "读取索引缓存失败，将在重建索引时重新生成: {Path}", _cachePath);
         }
+        finally
+        {
+            _ioGate.Release();
+        }
     }
 
     public async Task<int> RebuildAsync(CancellationToken ct = default)
     {
-        var roots = _configService.Current.WayfinderRoots.Where(r => r.Enabled).ToList();
-        IReadOnlyList<WayfinderEntry> previous;
-        bool hasCache;
-        lock (_lock)
+        await _ioGate.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            previous = _cachedEntries;
-            hasCache = _hasCache;
-        }
-        var collected = new List<WayfinderEntry>(previous.Count);
-
-        await Task.Run(() =>
-        {
-            foreach (var root in roots)
+            var roots = _configService.Current.WayfinderRoots.Where(r => r.Enabled).ToList();
+            IReadOnlyList<WayfinderEntry> previous;
+            bool hasCache;
+            lock (_lock)
             {
-                ct.ThrowIfCancellationRequested();
-                if (string.IsNullOrWhiteSpace(root.RootPath) || !Directory.Exists(root.RootPath))
-                {
-                    _logger.Warning("跳过不存在的索引根目录: {Name} ({Path})", root.DisplayName, root.RootPath);
-                    continue;
-                }
-
-                var before = collected.Count;
-                ScanRoot(root, collected, ct);
-                _logger.Debug("已扫描索引目录 {Name}: 新增 {Count} 条", root.DisplayName, collected.Count - before);
+                previous = _cachedEntries;
+                hasCache = _hasCache;
             }
-        }, ct).ConfigureAwait(false);
+            var collected = new List<WayfinderEntry>(previous.Count);
 
-        ct.ThrowIfCancellationRequested();
-        if (!hasCache || previous.Count != collected.Count || !File.Exists(_cachePath) || !CacheMatches(previous, collected))
-        {
-            await JsonFileStore.SaveAsync(_cachePath, collected, ct).ConfigureAwait(false);
+            await Task.Run(() =>
+            {
+                foreach (var root in roots)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (string.IsNullOrWhiteSpace(root.RootPath) || !Directory.Exists(root.RootPath))
+                    {
+                        _logger.Warning("跳过不存在的索引根目录: {Name} ({Path})", root.DisplayName, root.RootPath);
+                        continue;
+                    }
+
+                    var before = collected.Count;
+                    ScanRoot(root, collected, ct);
+                    _logger.Debug("已扫描索引目录 {Name}: 新增 {Count} 条", root.DisplayName, collected.Count - before);
+                }
+            }, ct).ConfigureAwait(false);
+
+            ct.ThrowIfCancellationRequested();
+            if (!hasCache || previous.Count != collected.Count || !File.Exists(_cachePath) || !CacheMatches(previous, collected))
+            {
+                await JsonFileStore.SaveAsync(_cachePath, collected, ct).ConfigureAwait(false);
+            }
+            lock (_lock)
+            {
+                _cachedEntries = collected.AsReadOnly();
+                _hasCache = true;
+            }
+            return collected.Count;
         }
-        lock (_lock)
+        finally
         {
-            _cachedEntries = collected.AsReadOnly();
-            _hasCache = true;
+            _ioGate.Release();
         }
-        return collected.Count;
     }
 
     private static bool CacheMatches(IReadOnlyList<WayfinderEntry> previous, List<WayfinderEntry> current)
@@ -130,9 +144,9 @@ public sealed class LocalFileIndexSource : IWayfinderSource
 
     private void ScanRoot(WayfinderIndexRoot root, List<WayfinderEntry> target, CancellationToken ct)
     {
-        var excludes = new HashSet<string>(root.ExcludeDirectories, StringComparer.OrdinalIgnoreCase);
+        var excludes = new HashSet<string>(root.ExcludeDirectories ?? Enumerable.Empty<string>(), StringComparer.OrdinalIgnoreCase);
         var extensions = new HashSet<string>(
-            root.IncludeExtensions
+            (root.IncludeExtensions ?? Enumerable.Empty<string>())
                 .Where(e => !string.IsNullOrWhiteSpace(e))
                 .Select(e => e.StartsWith('.') ? e : $".{e}"),
             StringComparer.OrdinalIgnoreCase);

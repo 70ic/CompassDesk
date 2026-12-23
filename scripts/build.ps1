@@ -25,15 +25,15 @@ $dotnet = Resolve-DotNet
 $root = Split-Path -Parent $PSScriptRoot
 $sln = Join-Path $root "CompassDesk.sln"
 
-Write-Host "[CompassDesk α0.9] 使用 dotnet: $dotnet" -ForegroundColor Cyan
-Write-Host "[CompassDesk α0.9] 正在构建 $Configuration ..." -ForegroundColor Cyan
+Write-Host "[CompassDesk α1.0] 使用 dotnet: $dotnet" -ForegroundColor Cyan
+Write-Host "[CompassDesk α1.0] 正在构建 $Configuration ..." -ForegroundColor Cyan
 & $dotnet build $sln -c $Configuration
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 if (-not $SkipTests) {
-    Write-Host "[CompassDesk α0.9] 正在运行单元测试 ..." -ForegroundColor Cyan
+    Write-Host "[CompassDesk α1.0] 正在运行单元测试 ..." -ForegroundColor Cyan
     & $dotnet test $sln -c $Configuration --no-build --verbosity normal
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
-Write-Host "[CompassDesk α0.9] 构建与测试完成。" -ForegroundColor Green
+Write-Host "[CompassDesk α1.0] 构建与测试完成。" -ForegroundColor Green

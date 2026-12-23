@@ -60,12 +60,14 @@
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="Auto" />
       </Grid.ColumnDefinitions>
-      <TextBlock Grid.Column="0" Text="{Binding StatusMessage}" Foreground="{DynamicResource InfoBrush}" FontSize="12" />
+      <TextBlock Grid.Column="0" Text="{Binding StatusMessage}" Style="{StaticResource FeedbackBannerTextStyle}" Margin="0" />
       <TextBlock Grid.Column="1" Text="{Binding VisibleCountText}" Style="{StaticResource MutedTextStyle}" />
     </Grid>
 
     <Border Grid.Row="3" Style="{StaticResource CardBorderStyle}" Padding="4">
-      <ListView ItemsSource="{Binding Logs}" Style="{StaticResource ModernListViewStyle}">
+      <ListView ItemsSource="{Binding Logs}" Style="{StaticResource ModernListViewStyle}"
+                FontFamily="Cascadia Code, Consolas, Segoe UI, Microsoft YaHei UI"
+                Typography.NumeralAlignment="Tabular">
         <ListView.View>
           <GridView ColumnHeaderContainerStyle="{StaticResource ModernGridViewColumnHeaderStyle}">
             <GridViewColumn Width="96" DisplayMemberBinding="{Binding Timestamp, StringFormat={}{0:HH:mm:ss.fff}}">

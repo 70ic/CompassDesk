@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Runtime.InteropServices;
 using System.Windows;
 using CompassDesk.App.Bootstrap;
 using CompassDesk.App.Localization;
@@ -46,8 +47,8 @@ public sealed class WayfinderViewModel : ObservableObject
     private int _newRootDepth = 2;
 
     public IReadOnlyList<WayfinderRowViewModel> Results { get; private set; } = Array.Empty<WayfinderRowViewModel>();
-    public ObservableCollection<CustomWaypoint> CustomWaypoints { get; } = new();
-    public ObservableCollection<WayfinderIndexRoot> IndexRoots { get; } = new();
+    public BatchObservableCollection<CustomWaypoint> CustomWaypoints { get; } = new();
+    public BatchObservableCollection<WayfinderIndexRoot> IndexRoots { get; } = new();
     public ObservableCollection<KindFilterOption> KindFilters { get; } = new();
 
     public string SearchQuery
@@ -137,8 +138,23 @@ public sealed class WayfinderViewModel : ObservableObject
         {
             if (param is WayfinderEntry entry && !string.IsNullOrWhiteSpace(entry.TargetPath))
             {
-                Clipboard.SetText(entry.TargetPath);
-                FeedbackMessage = Loc.F("wayfinder.msg.copied", entry.TargetPath);
+                Exception? lastEx = null;
+                for (int attempt = 0; attempt < 3; attempt++)
+                {
+                    try
+                    {
+                        Clipboard.SetText(entry.TargetPath);
+                        FeedbackMessage = Loc.F("wayfinder.msg.copied", entry.TargetPath);
+                        return;
+                    }
+                    catch (ExternalException ex)
+                    {
+                        lastEx = ex;
+                        Thread.Sleep(20);
+                    }
+                }
+                _host.HostLogger.Warning(lastEx, "复制路径到剪贴板失败: {Path}", entry.TargetPath);
+                FeedbackMessage = Loc.F("wayfinder.msg.openFailed", entry.TargetPath);
             }
         });
 
@@ -260,19 +276,15 @@ public sealed class WayfinderViewModel : ObservableObject
 
     public void RefreshSideLists()
     {
-        CustomWaypoints.Clear();
-        IndexRoots.Clear();
-        if (_host.WayfinderService is null) return;
-
-        foreach (var wp in _host.WayfinderService.GetCustomWaypoints())
+        if (_host.WayfinderService is null)
         {
-            CustomWaypoints.Add(wp);
+            CustomWaypoints.ReplaceAll(Array.Empty<CustomWaypoint>());
+            IndexRoots.ReplaceAll(Array.Empty<WayfinderIndexRoot>());
+            return;
         }
 
-        foreach (var root in _host.WayfinderService.GetIndexRoots())
-        {
-            IndexRoots.Add(root);
-        }
+        CustomWaypoints.ReplaceAll(_host.WayfinderService.GetCustomWaypoints());
+        IndexRoots.ReplaceAll(_host.WayfinderService.GetIndexRoots());
     }
 
     public void ExecuteSearch()

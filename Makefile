@@ -12,7 +12,7 @@ MOD_REMINDERS := src\Modules\CompassDesk.Module.Reminders\CompassDesk.Module.Rem
 MOD_FOCUS := src\Modules\CompassDesk.Module.Focus\CompassDesk.Module.Focus.csproj
 PLUGIN_QUICKGUIDE := plugins\CompassDesk.Plugin.QuickGuide\CompassDesk.Plugin.QuickGuide.csproj
 
-.PHONY: help modules plugins app publish release test smoke audit clean
+.PHONY: help modules plugins app publish release test stress smoke audit clean
 
 help:
 	@echo CompassDesk Makefile targets:
@@ -21,6 +21,7 @@ help:
 	@echo   make plugins   - Build only Stage 3 sample plugin (QuickGuide)
 	@echo   make app       - Build host app + required modules/plugins (no tests)
 	@echo   make test      - Build and run unit tests
+	@echo   make stress    - Run repeatable stress tests (unit + exe + GUI + fault isolation)
 	@echo   make smoke     - Run zero-.NET --smoke-test on published exe
 	@echo   make audit     - Show file count, total size, and largest files in output dir
 	@echo   make clean     - Remove bin/ and obj/ directories
@@ -41,6 +42,9 @@ release: publish
 
 test:
 	@$(PWSH) "$(FIND_DOTNET); & $$d test '$(TEST_PROJ)' -c Debug --verbosity minimal; exit $$LASTEXITCODE"
+
+stress:
+	@powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\stress-test.ps1 -OutputDir "$(OUT_DIR)"
 
 smoke:
 	@$(PWSH) "$$exe = Join-Path (Resolve-Path '$(OUT_DIR)').Path 'CompassDesk.App.exe'; if (-not (Test-Path $$exe)) { throw 'Run make publish first.' }; $$tmp = Join-Path $$env:TEMP ('compassdesk-smoke-' + [guid]::NewGuid().ToString('N')); $$env:PATH = ($$env:PATH -split ';' | Where-Object { $$_ -notmatch '\.dotnet' }) -join ';'; $$env:DOTNET_ROOT = ''; $$p = Start-Process -FilePath $$exe -ArgumentList '--smoke-test','--data-dir',$$tmp -Wait -PassThru; Write-Host ('SmokeTest ExitCode=' + $$p.ExitCode); if (Test-Path $$tmp) { Remove-Item $$tmp -Recurse -Force }; exit $$p.ExitCode"

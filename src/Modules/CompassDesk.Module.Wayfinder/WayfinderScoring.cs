@@ -9,12 +9,27 @@ public static class WayfinderScoring
 {
     public static int Score(WayfinderEntry entry, string? query) => Score(entry, new SearchQuery(query));
 
-    internal readonly struct SearchQuery(string? query)
+    internal readonly struct SearchQuery
     {
-        public string Text { get; } = query?.Trim() ?? string.Empty;
-        public string[] Tokens { get; } = query?.Contains(' ') == true
-            ? query.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            : Array.Empty<string>();
+        public string Text { get; }
+        public string[] Tokens { get; }
+
+        public SearchQuery(string? query)
+        {
+            Text = query?.Trim() ?? string.Empty;
+            var hasWhitespace = false;
+            foreach (var ch in Text)
+            {
+                if (char.IsWhiteSpace(ch))
+                {
+                    hasWhitespace = true;
+                    break;
+                }
+            }
+            Tokens = hasWhitespace
+                ? Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+                : Array.Empty<string>();
+        }
     }
 
     internal static int Score(WayfinderEntry entry, in SearchQuery query)
@@ -125,15 +140,116 @@ public static class WayfinderScoring
             return targetPath.Replace("://", " › ").Replace('/', '›');
         }
 
-        var parts = targetPath.Split(PathSeparators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        ReadOnlySpan<char> span = targetPath.AsSpan();
+        const string Separator = " › ";
+        int count = 0;
+        Range r0 = default, r1 = default, rPrev = default, rLast = default;
+        int start = 0;
 
-        if (parts.Length <= 6)
+        while (start < span.Length)
         {
-            return string.Join(" › ", parts);
+            int rel = span[start..].IndexOfAny('\\', '/');
+            int end = rel < 0 ? span.Length : start + rel;
+            int segStart = start;
+            int segEnd = end;
+            while (segStart < segEnd && char.IsWhiteSpace(span[segStart])) segStart++;
+            while (segEnd > segStart && char.IsWhiteSpace(span[segEnd - 1])) segEnd--;
+
+            if (segEnd > segStart)
+            {
+                var r = segStart..segEnd;
+                if (count == 0) r0 = r;
+                else if (count == 1) r1 = r;
+                rPrev = rLast;
+                rLast = r;
+                count++;
+            }
+
+            start = rel < 0 ? span.Length : end + 1;
         }
 
-        return $"{parts[0]} › {parts[1]} › … › {parts[^2]} › {parts[^1]}";
-    }
+        if (count == 0)
+        {
+            return string.Empty;
+        }
 
-    private static readonly char[] PathSeparators = { '\\', '/' };
+        if (count > 6)
+        {
+            const string Ellipsis = " › … › ";
+            var s0 = span[r0];
+            var s1 = span[r1];
+            var sp = span[rPrev];
+            var sl = span[rLast];
+            int total = s0.Length + s1.Length + sp.Length + sl.Length + Separator.Length * 2 + Ellipsis.Length;
+            return string.Create(total, (targetPath, r0, r1, rPrev, rLast), static (dst, st) =>
+            {
+                var src = st.targetPath.AsSpan();
+                int pos = 0;
+                var seg = src[st.r0]; seg.CopyTo(dst[pos..]); pos += seg.Length;
+                Separator.AsSpan().CopyTo(dst[pos..]); pos += Separator.Length;
+                seg = src[st.r1]; seg.CopyTo(dst[pos..]); pos += seg.Length;
+                Ellipsis.AsSpan().CopyTo(dst[pos..]); pos += Ellipsis.Length;
+                seg = src[st.rPrev]; seg.CopyTo(dst[pos..]); pos += seg.Length;
+                Separator.AsSpan().CopyTo(dst[pos..]); pos += Separator.Length;
+                src[st.rLast].CopyTo(dst[pos..]);
+            });
+        }
+
+        Span<Range> ranges = stackalloc Range[6];
+        int written = 0;
+        start = 0;
+        while (start < span.Length && written < count)
+        {
+            int rel = span[start..].IndexOfAny('\\', '/');
+            int end = rel < 0 ? span.Length : start + rel;
+            int segStart = start;
+            int segEnd = end;
+            while (segStart < segEnd && char.IsWhiteSpace(span[segStart])) segStart++;
+            while (segEnd > segStart && char.IsWhiteSpace(span[segEnd - 1])) segEnd--;
+
+            if (segEnd > segStart)
+            {
+                ranges[written++] = segStart..segEnd;
+            }
+
+            start = rel < 0 ? span.Length : end + 1;
+        }
+
+        if (written == 1)
+        {
+            return span[ranges[0]].ToString();
+        }
+
+        int totalLen = Separator.Length * (written - 1);
+        for (int i = 0; i < written; i++)
+        {
+            totalLen += span[ranges[i]].Length;
+        }
+
+        return string.Create(totalLen, (targetPath, written, r0: ranges[0], r1: ranges[1], r2: ranges[2], r3: ranges[3], r4: ranges[4], r5: ranges[5]), static (dst, st) =>
+        {
+            var src = st.targetPath.AsSpan();
+            int pos = 0;
+            for (int i = 0; i < st.written; i++)
+            {
+                if (i > 0)
+                {
+                    Separator.AsSpan().CopyTo(dst[pos..]);
+                    pos += Separator.Length;
+                }
+                var r = i switch
+                {
+                    0 => st.r0,
+                    1 => st.r1,
+                    2 => st.r2,
+                    3 => st.r3,
+                    4 => st.r4,
+                    _ => st.r5
+                };
+                var seg = src[r];
+                seg.CopyTo(dst[pos..]);
+                pos += seg.Length;
+            }
+        });
+    }
 }

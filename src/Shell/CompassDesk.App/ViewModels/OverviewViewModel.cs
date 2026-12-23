@@ -43,9 +43,9 @@ public sealed class OverviewViewModel : ObservableObject
     private string _pluginsStatusLabel = "插件 0";
     private string _logStatusLabel = "日志 Information";
 
-    public ObservableCollection<ReminderItem> UpcomingReminders { get; } = new();
-    public ObservableCollection<CustomWaypoint> PinnedWaypoints { get; } = new();
-    public ObservableCollection<ZoneContribution> PluginHighlights { get; } = new();
+    public BatchObservableCollection<ReminderItem> UpcomingReminders { get; } = new();
+    public BatchObservableCollection<CustomWaypoint> PinnedWaypoints { get; } = new();
+    public BatchObservableCollection<ZoneContribution> PluginHighlights { get; } = new();
 
     public string FocusSummary { get => _focusSummary; set => SetProperty(ref _focusSummary, value); }
     public string FocusSubtext { get => _focusSubtext; set => SetProperty(ref _focusSubtext, value); }
@@ -159,19 +159,21 @@ public sealed class OverviewViewModel : ObservableObject
 
     public void RefreshReminders()
     {
-        UpcomingReminders.Clear();
         if (_host.ModuleManager.IsModuleRunning("module.reminders") && _host.ReminderService is not null)
         {
+            var preview = new List<ReminderItem>(5);
             int pending = 0;
             foreach (var item in _host.ReminderService.GetAll())
             {
                 if (item.IsCompleted) continue;
-                if (++pending <= 5) UpcomingReminders.Add(item);
+                if (++pending <= 5) preview.Add(item);
             }
+            UpcomingReminders.ReplaceAll(preview);
             PendingReminderCount = pending;
         }
         else
         {
+            UpcomingReminders.ReplaceAll(Array.Empty<ReminderItem>());
             PendingReminderCount = 0;
         }
 
@@ -181,17 +183,14 @@ public sealed class OverviewViewModel : ObservableObject
 
     public void RefreshWayfinder()
     {
-        PinnedWaypoints.Clear();
         if (_host.ModuleManager.IsModuleRunning("module.wayfinder") && _host.WayfinderService is not null)
         {
-            foreach (var wp in _host.WayfinderService.GetCustomWaypoints().Where(w => w.PinnedToOverview).Take(5))
-            {
-                PinnedWaypoints.Add(wp);
-            }
+            PinnedWaypoints.ReplaceAll(_host.WayfinderService.GetCustomWaypoints().Where(w => w.PinnedToOverview).Take(5));
             IndexedCount = _host.WayfinderService.Status.TotalIndexedEntries;
         }
         else
         {
+            PinnedWaypoints.ReplaceAll(Array.Empty<CustomWaypoint>());
             IndexedCount = 0;
         }
 
@@ -201,11 +200,7 @@ public sealed class OverviewViewModel : ObservableObject
 
     public void RefreshPlugins()
     {
-        PluginHighlights.Clear();
-        foreach (var c in _host.ZoneContributions.GetContributions().Take(4))
-        {
-            PluginHighlights.Add(c);
-        }
+        PluginHighlights.ReplaceAll(_host.ZoneContributions.GetContributions().Take(4));
         LoadedPluginCount = _host.PluginHost.Plugins.Count(p => p.State == PluginLoadState.Loaded);
 
         PluginsStatusLabel = Loc.F("overview.status.plugins", LoadedPluginCount);

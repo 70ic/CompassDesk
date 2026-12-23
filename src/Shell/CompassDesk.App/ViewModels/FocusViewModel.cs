@@ -32,7 +32,7 @@ public sealed class FocusViewModel : ObservableObject
     public ObservableCollection<LocalizedOption<FocusPreset>> PresetOptions { get; } = new();
     public ObservableCollection<ReminderItem> AvailableReminders { get; } = new();
     public ObservableCollection<LocalizedOption<ReminderItem?>> ReminderOptions { get; } = new();
-    public ObservableCollection<FocusSessionRecord> History { get; } = new();
+    public BatchObservableCollection<FocusSessionRecord> History { get; } = new();
 
     public string TimerDisplay { get => _timerDisplay; set => SetProperty(ref _timerDisplay, value); }
     public string PhaseLabel { get => _phaseLabel; set => SetProperty(ref _phaseLabel, value); }
@@ -199,18 +199,15 @@ public sealed class FocusViewModel : ObservableObject
 
     public void RefreshHistory()
     {
-        History.Clear();
         if (_host.FocusService is not null)
         {
-            foreach (var rec in _host.FocusService.GetHistory().Take(20))
-            {
-                History.Add(rec);
-            }
+            History.ReplaceAll(_host.FocusService.GetHistory().Take(20));
             TodayMinutes = _host.FocusService.GetTodayTotalMinutes();
             TodaySessions = _host.FocusService.GetTodaySessionCount();
         }
         else
         {
+            History.ReplaceAll(Array.Empty<FocusSessionRecord>());
             TodayMinutes = 0;
             TodaySessions = 0;
         }

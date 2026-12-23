@@ -43,13 +43,13 @@
                   DisplayMemberPath="Label" Style="{StaticResource ModernComboBoxStyle}" />
       </Grid>
 
-      <TextBlock Grid.Row="2" Text="{Binding FeedbackMessage}" Foreground="{DynamicResource InfoBrush}" FontSize="12" Margin="2,0,0,8" />
+      <TextBlock Grid.Row="2" Text="{Binding FeedbackMessage}" Style="{StaticResource FeedbackBannerTextStyle}" Margin="2,0,0,8" />
 
-      <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
-        <ItemsControl ItemsSource="{Binding Results}">
-          <ItemsControl.ItemTemplate>
+      <Grid Grid.Row="3">
+        <ListBox ItemsSource="{Binding Results}" Style="{StaticResource VirtualizedPlainListBoxStyle}">
+          <ListBox.ItemTemplate>
             <DataTemplate>
-              <ContentControl Style="{StaticResource SurfaceHoverRowControlStyle}" Padding="12,10" Margin="0,0,0,6">
+              <ContentControl Style="{StaticResource SurfaceHoverRowControlStyle}" Padding="8,10">
                 <Grid>
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -76,9 +76,20 @@
                 </Grid>
               </ContentControl>
             </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </ScrollViewer>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock Text="{Binding [empty.wayfinder], Source={x:Static loc:Loc.Instance}}" VerticalAlignment="Top" Margin="8,14,0,0">
+          <TextBlock.Style>
+            <Style TargetType="TextBlock" BasedOn="{StaticResource EmptyStateTextStyle}">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding Results.Count}" Value="0">
+                  <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </TextBlock.Style>
+        </TextBlock>
+      </Grid>
     </Grid>
 
     <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">

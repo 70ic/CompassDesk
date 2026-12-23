@@ -1,5 +1,6 @@
 using CompassDesk.Contracts;
 using CompassDesk.Contracts.Abstractions;
+using CompassDesk.Contracts.Events;
 using CompassDesk.Contracts.Models;
 
 namespace CompassDesk.Module.Reminders;
@@ -9,6 +10,8 @@ public sealed class RemindersModule : IWorkspaceModule
     private ReminderService? _service;
     private IWayfinderRegistry? _wayfinderRegistry;
     private ILocalizationService? _localization;
+    private IDisposable? _configSub;
+    private volatile int _pollIntervalSeconds = 5;
 
     public ModuleDescriptor Descriptor { get; } = new()
     {
@@ -27,6 +30,10 @@ public sealed class RemindersModule : IWorkspaceModule
 
     public void ConfigureServices(IServiceRegistry services, IModuleContext context)
     {
+        _pollIntervalSeconds = Math.Max(1, context.Config.Current.ReminderCheckIntervalSeconds);
+        _configSub = context.EventBus.Subscribe<ConfigChangedEvent>(evt =>
+            _pollIntervalSeconds = Math.Max(1, evt.Config.ReminderCheckIntervalSeconds));
+
         _service = new ReminderService(
             context.DataDirectory,
             context.EventBus,
@@ -36,7 +43,7 @@ public sealed class RemindersModule : IWorkspaceModule
                 context.Services.TryGetService<IFocusService>(out var focus) &&
                 focus is not null &&
                 focus.IsDndActive,
-            pollIntervalSecondsProvider: () => context.Config.Current.ReminderCheckIntervalSeconds);
+            pollIntervalSecondsProvider: () => _pollIntervalSeconds);
 
         services.RegisterSingleton<IReminderService>(_service);
     }
@@ -89,6 +96,8 @@ public sealed class RemindersModule : IWorkspaceModule
 
     public Task ShutdownAsync(IModuleContext context, CancellationToken ct = default)
     {
+        _configSub?.Dispose();
+        _configSub = null;
         _service?.Dispose();
         return Task.CompletedTask;
     }

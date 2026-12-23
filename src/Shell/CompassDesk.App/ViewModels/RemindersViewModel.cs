@@ -41,7 +41,7 @@ public sealed class RemindersViewModel : ObservableObject
     private LocalizedOption<ReminderPriority>? _selectedPriority;
     private string _statusMessage = string.Empty;
 
-    public ObservableCollection<ReminderRowViewModel> Items { get; } = new();
+    public BatchObservableCollection<ReminderRowViewModel> Items { get; } = new();
     public ObservableCollection<LocalizedOption<string>> FilterOptions { get; } = new();
     public ObservableCollection<LocalizedOption<ReminderRepeatRule>> RepeatRuleOptions { get; } = new();
     public ObservableCollection<LocalizedOption<ReminderPriority>> PriorityOptions { get; } = new();
@@ -209,7 +209,7 @@ public sealed class RemindersViewModel : ObservableObject
     {
         if (_host.ReminderService is null)
         {
-            Items.Clear();
+            Items.ReplaceAll(Array.Empty<ReminderRowViewModel>());
             return;
         }
         var all = _host.ReminderService.GetAll();
@@ -221,10 +221,6 @@ public sealed class RemindersViewModel : ObservableObject
             _ => all
         };
 
-        Items.Clear();
-        foreach (var item in filtered)
-        {
-            Items.Add(new ReminderRowViewModel(item));
-        }
+        Items.ReplaceAll(filtered.Select(item => new ReminderRowViewModel(item)));
     }
 }

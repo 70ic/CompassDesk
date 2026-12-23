@@ -56,12 +56,12 @@ public sealed class ModuleCardViewModel
 public sealed class ModulesViewModel : ObservableObject
 {
     private readonly WorkspaceHost _host;
-    private string _statusMessage = Loc.T("modules.msg.default");
+    private string _statusMessage = string.Empty;
     private string _servicesSummary = string.Empty;
     private int _runningCount;
     private int _totalCount;
 
-    public ObservableCollection<ModuleCardViewModel> Modules { get; } = new();
+    public BatchObservableCollection<ModuleCardViewModel> Modules { get; } = new();
 
     public string StatusMessage { get => _statusMessage; set => SetProperty(ref _statusMessage, value); }
     public string ServicesSummary { get => _servicesSummary; set => SetProperty(ref _servicesSummary, value); }
@@ -125,7 +125,10 @@ public sealed class ModulesViewModel : ObservableObject
 
     public void RefreshLanguage()
     {
-        StatusMessage = Loc.T("modules.msg.default");
+        if (string.IsNullOrWhiteSpace(_statusMessage))
+        {
+            StatusMessage = string.Empty;
+        }
         _ = _host.ModuleManager.CheckAllHealthAsync().ContinueWith(_ => Refresh(), TaskScheduler.FromCurrentSynchronizationContext());
         Refresh();
     }
@@ -133,11 +136,7 @@ public sealed class ModulesViewModel : ObservableObject
     public void Refresh()
     {
         var list = _host.ModuleManager.GetAllModules();
-        Modules.Clear();
-        foreach (var info in list)
-        {
-            Modules.Add(new ModuleCardViewModel(info));
-        }
+        Modules.ReplaceAll(list.Select(info => new ModuleCardViewModel(info)));
 
         TotalCount = list.Count;
         RunningCount = list.Count(m => m.State == ModuleLifecycleState.Running);

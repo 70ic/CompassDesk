@@ -12,6 +12,9 @@ public sealed class WorkspaceConfigService : IWorkspaceConfigService
     private readonly IEventBus _eventBus;
     private readonly ILogger _logger;
     private readonly object _lock = new();
+    private readonly SemaphoreSlim _saveGate = new(1, 1);
+    private WorkspaceConfig? _pendingEventConfig;
+    private int _publishingEvent;
     private WorkspaceConfig _current;
 
     public string DataDirectory { get; }
@@ -84,13 +87,56 @@ public sealed class WorkspaceConfigService : IWorkspaceConfigService
     public async Task SaveAsync(CancellationToken ct = default)
     {
         WorkspaceConfig snapshot;
-        lock (_lock)
+        await _saveGate.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            snapshot = _current.Clone();
+            lock (_lock)
+            {
+                snapshot = _current.Clone();
+            }
+
+            await JsonFileStore.SaveAsync(_configPath, snapshot, ct).ConfigureAwait(false);
+            Volatile.Write(ref _pendingEventConfig, snapshot);
+        }
+        finally
+        {
+            _saveGate.Release();
         }
 
-        await JsonFileStore.SaveAsync(_configPath, snapshot, ct).ConfigureAwait(false);
-        _eventBus.Publish(new ConfigChangedEvent(snapshot));
+        DrainConfigChangedEvents();
+    }
+
+    private void DrainConfigChangedEvents()
+    {
+        while (true)
+        {
+            if (Interlocked.CompareExchange(ref _publishingEvent, 1, 0) != 0)
+            {
+                return;
+            }
+
+            try
+            {
+                while (true)
+                {
+                    var next = Interlocked.Exchange(ref _pendingEventConfig, null);
+                    if (next is null)
+                    {
+                        break;
+                    }
+                    _eventBus.Publish(new ConfigChangedEvent(next));
+                }
+            }
+            finally
+            {
+                Volatile.Write(ref _publishingEvent, 0);
+            }
+
+            if (Volatile.Read(ref _pendingEventConfig) is null)
+            {
+                return;
+            }
+        }
     }
 
     public async Task UpdateAsync(Action<WorkspaceConfig> mutator, CancellationToken ct = default)
@@ -125,7 +171,7 @@ public sealed class WorkspaceConfigService : IWorkspaceConfigService
         return new WorkspaceConfig
         {
             Theme = AppThemeMode.Dark,
-            AccentHex = "#6C9EF8",
+            AccentHex = "#5B8AF0",
             DefaultModuleId = "module.overview",
             ReminderCheckIntervalSeconds = 5,
             MinimumLogLevel = "Information",
@@ -168,7 +214,7 @@ public sealed class WorkspaceConfigService : IWorkspaceConfigService
         new FocusPreset
         {
             Id = "preset.pomodoro",
-            Name = "经典番茄 (25/5)",
+            Name = "番茄 25 / 5",
             FocusMinutes = 25,
             ShortBreakMinutes = 5,
             LongBreakMinutes = 15,
@@ -178,7 +224,7 @@ public sealed class WorkspaceConfigService : IWorkspaceConfigService
         new FocusPreset
         {
             Id = "preset.deepwork",
-            Name = "深度心流 (50/10)",
+            Name = "长专注 50 / 10",
             FocusMinutes = 50,
             ShortBreakMinutes = 10,
             LongBreakMinutes = 20,
@@ -188,7 +234,7 @@ public sealed class WorkspaceConfigService : IWorkspaceConfigService
         new FocusPreset
         {
             Id = "preset.sprint",
-            Name = "快速冲刺 (15/3)",
+            Name = "短专注 15 / 3",
             FocusMinutes = 15,
             ShortBreakMinutes = 3,
             LongBreakMinutes = 10,

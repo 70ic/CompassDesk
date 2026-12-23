@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Windows.Threading;
 using CompassDesk.App.Bootstrap;
@@ -33,6 +34,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private bool _isWayfinderModuleRunning;
 
     private readonly Queue<ReminderItem> _alerts = new();
+    private readonly ConcurrentQueue<LogEntry> _pendingUiLogs = new();
+    private int _logFlushScheduled;
+    private volatile bool _isDiagnosticsActive;
     private ReminderItem? _activeAlertReminder;
     private bool _hasAlertBanner;
     private int _suppressedAlertCount;
@@ -59,7 +63,15 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         set
         {
             if (SetProperty(ref _currentZoneViewModel, value))
+            {
+                var isDiag = ReferenceEquals(value, DiagnosticsVm);
+                _isDiagnosticsActive = isDiag;
+                if (!isDiag)
+                {
+                    while (_pendingUiLogs.TryDequeue(out _)) { }
+                }
                 UpdateMonitorState();
+            }
         }
     }
     public string QuickSearchText { get => _quickSearchText; set => SetProperty(ref _quickSearchText, value); }
@@ -262,9 +274,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         _subscriptions.Add(_host.EventBus.Subscribe<FocusStateChangedEvent>(evt => OnUi(() =>
         {
-            FocusVm.ApplySnapshot(evt.Snapshot);
-            UpdateFocusPill(evt.Snapshot);
-            if (CurrentZoneViewModel == OverviewVm) OverviewVm.ApplyFocusSnapshot(evt.Snapshot);
+            if (!_windowMinimized)
+            {
+                FocusVm.ApplySnapshot(evt.Snapshot);
+                UpdateFocusPill(evt.Snapshot);
+                if (CurrentZoneViewModel == OverviewVm) OverviewVm.ApplyFocusSnapshot(evt.Snapshot);
+            }
             if (evt.Snapshot.Phase is FocusPhase.Idle or FocusPhase.ShortBreak or FocusPhase.LongBreak)
             {
                 SuppressedAlertCount = 0;
@@ -388,11 +403,53 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private void OnLogReceivedFromSerilog(LogEntry entry)
     {
-        if (CurrentZoneViewModel != DiagnosticsVm) return;
-        OnUi(() =>
+        if (!_isDiagnosticsActive) return;
+
+        _pendingUiLogs.Enqueue(entry);
+        while (_pendingUiLogs.Count > 1000 && _pendingUiLogs.TryDequeue(out _)) { }
+
+        ScheduleLogFlush();
+    }
+
+    private void ScheduleLogFlush()
+    {
+        if (Interlocked.CompareExchange(ref _logFlushScheduled, 1, 0) != 0)
         {
-            if (CurrentZoneViewModel == DiagnosticsVm) DiagnosticsVm.OnLogReceived(entry);
-        });
+            return;
+        }
+
+        _ = Task.Delay(80).ContinueWith(_ => OnUi(FlushPendingLogs), TaskScheduler.Default);
+    }
+
+    private void FlushPendingLogs()
+    {
+        try
+        {
+            if (!_isDiagnosticsActive)
+            {
+                while (_pendingUiLogs.TryDequeue(out _)) { }
+                return;
+            }
+
+            List<LogEntry>? batch = null;
+            while (_pendingUiLogs.TryDequeue(out var entry))
+            {
+                (batch ??= new List<LogEntry>()).Add(entry);
+            }
+
+            if (batch is { Count: > 0 })
+            {
+                DiagnosticsVm.OnLogsReceivedBatch(batch);
+            }
+        }
+        finally
+        {
+            Volatile.Write(ref _logFlushScheduled, 0);
+            if (_isDiagnosticsActive && !_pendingUiLogs.IsEmpty)
+            {
+                ScheduleLogFlush();
+            }
+        }
     }
 
     private void SyncModuleCapabilities()
@@ -471,8 +528,16 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public void SetWindowMinimized(bool minimized)
     {
+        var wasMinimized = _windowMinimized;
         _windowMinimized = minimized;
         UpdateMonitorState();
+        if (wasMinimized && !minimized && _host.FocusService is { } focus)
+        {
+            var snap = focus.CurrentSnapshot;
+            FocusVm.ApplySnapshot(snap);
+            UpdateFocusPill(snap);
+            if (CurrentZoneViewModel == OverviewVm) OverviewVm.ApplyFocusSnapshot(snap);
+        }
     }
 
     private void UpdateMonitorState() => _systemMonitor.SetPaused(_windowMinimized || CurrentZoneViewModel != OverviewVm);

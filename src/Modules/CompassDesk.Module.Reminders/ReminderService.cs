@@ -14,6 +14,8 @@ public sealed class ReminderService : IReminderService, IWayfinderSource, IDispo
     private readonly Func<bool> _isFocusDndActive;
     private readonly Func<int> _pollIntervalSecondsProvider;
     private readonly object _lock = new();
+    private readonly object _schedulerLock = new();
+    private readonly SemaphoreSlim _saveGate = new(1, 1);
     private List<ReminderItem> _items = new();
     private CancellationTokenSource? _schedulerCts;
     private Task? _schedulerTask;
@@ -21,7 +23,16 @@ public sealed class ReminderService : IReminderService, IWayfinderSource, IDispo
 
     public string SourceId => "module.reminders";
     public string DisplayName => "日常提醒";
-    public bool IsSchedulerRunning => _schedulerTask is { IsCompleted: false };
+    public bool IsSchedulerRunning
+    {
+        get
+        {
+            lock (_schedulerLock)
+            {
+                return _schedulerTask is { IsCompleted: false };
+            }
+        }
+    }
 
     public ReminderService(
         string dataDirectory,
@@ -51,6 +62,7 @@ public sealed class ReminderService : IReminderService, IWayfinderSource, IDispo
             if (loaded is null)
             {
                 loaded = CreateInitialSamples();
+                loaded.Sort(CompareReminders);
                 lock (_lock)
                 {
                     _items = loaded;
@@ -61,6 +73,7 @@ public sealed class ReminderService : IReminderService, IWayfinderSource, IDispo
             }
             else
             {
+                loaded.Sort(CompareReminders);
                 lock (_lock)
                 {
                     _items = loaded;
@@ -84,13 +97,22 @@ public sealed class ReminderService : IReminderService, IWayfinderSource, IDispo
     {
         lock (_lock)
         {
-            return _items
-                .Select(i => i.Clone())
-                .OrderBy(i => i.IsCompleted)
-                .ThenByDescending(i => i.Priority)
-                .ThenBy(i => i.SnoozedUntil ?? i.DueAt)
-                .ToList();
+            var result = new ReminderItem[_items.Count];
+            for (int i = 0; i < _items.Count; i++)
+            {
+                result[i] = _items[i].Clone();
+            }
+            return result;
         }
+    }
+
+    private static int CompareReminders(ReminderItem a, ReminderItem b)
+    {
+        int cmp = a.IsCompleted.CompareTo(b.IsCompleted);
+        if (cmp != 0) return cmp;
+        cmp = b.Priority.CompareTo(a.Priority);
+        if (cmp != 0) return cmp;
+        return (a.SnoozedUntil ?? a.DueAt).CompareTo(b.SnoozedUntil ?? b.DueAt);
     }
 
     public async Task<ReminderItem> AddAsync(
@@ -102,11 +124,16 @@ public sealed class ReminderService : IReminderService, IWayfinderSource, IDispo
         IEnumerable<string>? tags = null,
         CancellationToken ct = default)
     {
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            throw new ArgumentException("提醒标题不能为空。", nameof(title));
+        }
+
         var item = new ReminderItem
         {
             Id = Guid.NewGuid().ToString("N"),
             Title = title.Trim(),
-            Description = description.Trim(),
+            Description = (description ?? string.Empty).Trim(),
             DueAt = dueAt,
             RepeatRule = repeatRule,
             Priority = priority,
@@ -117,6 +144,7 @@ public sealed class ReminderService : IReminderService, IWayfinderSource, IDispo
         lock (_lock)
         {
             _items.Add(item);
+            _items.Sort(CompareReminders);
         }
 
         await SaveAsync(ct).ConfigureAwait(false);
@@ -129,13 +157,19 @@ public sealed class ReminderService : IReminderService, IWayfinderSource, IDispo
     public async Task<bool> UpdateAsync(ReminderItem item, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(item);
+        var clone = item.Clone();
+        clone.Title = (clone.Title ?? string.Empty).Trim();
+        clone.Description = (clone.Description ?? string.Empty).Trim();
+        clone.Tags ??= new();
+
         bool updated = false;
         lock (_lock)
         {
-            var idx = _items.FindIndex(i => i.Id == item.Id);
+            var idx = _items.FindIndex(i => i.Id == clone.Id);
             if (idx >= 0)
             {
-                _items[idx] = item.Clone();
+                _items[idx] = clone;
+                _items.Sort(CompareReminders);
                 updated = true;
             }
         }
@@ -143,7 +177,7 @@ public sealed class ReminderService : IReminderService, IWayfinderSource, IDispo
         if (updated)
         {
             await SaveAsync(ct).ConfigureAwait(false);
-            _logger.Information("更新提醒: {Title} ({Id})", item.Title, item.Id);
+            _logger.Information("更新提醒: {Title} ({Id})", clone.Title, clone.Id);
             _eventBus.Publish(new RemindersChangedEvent());
         }
 
@@ -199,6 +233,7 @@ public sealed class ReminderService : IReminderService, IWayfinderSource, IDispo
                     logMsg = $"提醒状态变更「{item.Title}」 -> IsCompleted={item.IsCompleted}";
                 }
                 changed = true;
+                _items.Sort(CompareReminders);
             }
         }
 
@@ -234,6 +269,7 @@ public sealed class ReminderService : IReminderService, IWayfinderSource, IDispo
                 snoozedUntil = DateTimeOffset.Now.Add(duration);
                 item.SnoozedUntil = snoozedUntil;
                 title = item.Title;
+                _items.Sort(CompareReminders);
                 updated = true;
             }
         }
@@ -294,50 +330,73 @@ public sealed class ReminderService : IReminderService, IWayfinderSource, IDispo
 
     public void StartScheduler()
     {
-        if (_schedulerTask is not null)
+        lock (_schedulerLock)
         {
-            return;
-        }
-
-        _schedulerCts = new CancellationTokenSource();
-        var ct = _schedulerCts.Token;
-        _schedulerTask = Task.Run(async () =>
-        {
-            _logger.Information("日常提醒调度器已启动。");
-            while (!ct.IsCancellationRequested)
+            if (_schedulerTask is { IsCompleted: false })
             {
-                try
-                {
-                    await CheckDueRemindersAsync(ct).ConfigureAwait(false);
-                    var seconds = Math.Max(1, _pollIntervalSecondsProvider());
-                    await Task.Delay(TimeSpan.FromSeconds(seconds), ct).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException)
-                {
-                    break;
-                }
-                catch (Exception ex)
-                {
-                    _logger.Error(ex, "提醒调度循环发生异常，将在 5 秒后重试。");
-                    try { await Task.Delay(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false); } catch { break; }
-                }
+                return;
             }
-            _logger.Information("日常提醒调度器已停止。");
-        }, ct);
+
+            var cts = new CancellationTokenSource();
+            var ct = cts.Token;
+            _schedulerCts = cts;
+            _schedulerTask = Task.Run(async () =>
+            {
+                _logger.Information("日常提醒调度器已启动。");
+                while (!ct.IsCancellationRequested)
+                {
+                    try
+                    {
+                        await CheckDueRemindersAsync(ct).ConfigureAwait(false);
+                        var seconds = Math.Max(1, _pollIntervalSecondsProvider());
+                        await Task.Delay(TimeSpan.FromSeconds(seconds), ct).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.Error(ex, "提醒调度循环发生异常，将在 5 秒后重试。");
+                        try { await Task.Delay(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false); } catch { break; }
+                    }
+                }
+                _logger.Information("日常提醒调度器已停止。");
+            }, ct);
+        }
     }
 
     public void StopScheduler()
     {
-        var cts = Interlocked.Exchange(ref _schedulerCts, null);
+        CancellationTokenSource? cts;
+        Task? task;
+        lock (_schedulerLock)
+        {
+            cts = _schedulerCts;
+            task = _schedulerTask;
+            _schedulerCts = null;
+            _schedulerTask = null;
+        }
+
         if (cts is null)
         {
             return;
         }
 
         try { cts.Cancel(); } catch { /* 忽略取消异常 */ }
-        try { _schedulerTask?.Wait(TimeSpan.FromSeconds(2)); } catch { /* 忽略退出等待超时 */ }
-        _schedulerTask = null;
-        cts.Dispose();
+        var finished = true;
+        if (task is not null)
+        {
+            try { finished = task.Wait(TimeSpan.FromSeconds(2)); } catch { /* 忽略退出等待异常 */ }
+        }
+        if (finished || task is null)
+        {
+            cts.Dispose();
+        }
+        else
+        {
+            _ = task.ContinueWith(_ => cts.Dispose(), TaskScheduler.Default);
+        }
     }
 
     public Task<IReadOnlyList<WayfinderEntry>> GetEntriesAsync(CancellationToken ct = default)
@@ -381,12 +440,20 @@ public sealed class ReminderService : IReminderService, IWayfinderSource, IDispo
 
     private async Task SaveAsync(CancellationToken ct)
     {
-        List<ReminderItem> snapshot;
-        lock (_lock)
+        await _saveGate.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            snapshot = _items.Select(i => i.Clone()).ToList();
+            List<ReminderItem> snapshot;
+            lock (_lock)
+            {
+                snapshot = _items.Select(i => i.Clone()).ToList();
+            }
+            await JsonFileStore.SaveAsync(_storagePath, snapshot, ct).ConfigureAwait(false);
         }
-        await JsonFileStore.SaveAsync(_storagePath, snapshot, ct).ConfigureAwait(false);
+        finally
+        {
+            _saveGate.Release();
+        }
     }
 
     private static DateTimeOffset ComputeNextDue(DateTimeOffset currentDue, ReminderRepeatRule rule, DateTimeOffset now)

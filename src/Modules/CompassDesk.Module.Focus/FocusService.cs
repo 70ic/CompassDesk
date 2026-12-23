@@ -13,8 +13,11 @@ public sealed class FocusService : IFocusService, IWayfinderSource, IDisposable
     private readonly IEventBus _eventBus;
     private readonly ILogger _logger;
     private readonly object _lock = new();
+    private readonly object _tickerLock = new();
+    private readonly SemaphoreSlim _saveGate = new(1, 1);
 
     private FocusPreset _activePreset;
+    private FocusPreset _presetSnapshot;
     private FocusPhase _phase = FocusPhase.Idle;
     private FocusPhase _phaseBeforePause = FocusPhase.Idle;
     private TimeSpan _totalDuration = TimeSpan.FromMinutes(25);
@@ -30,7 +33,16 @@ public sealed class FocusService : IFocusService, IWayfinderSource, IDisposable
 
     public string SourceId => "module.focus";
     public string DisplayName => "专注模式命令";
-    public bool IsTickerRunning => _timerTask is { IsCompleted: false };
+    public bool IsTickerRunning
+    {
+        get
+        {
+            lock (_tickerLock)
+            {
+                return _timerTask is { IsCompleted: false };
+            }
+        }
+    }
 
     public FocusSnapshot CurrentSnapshot
     {
@@ -70,6 +82,7 @@ public sealed class FocusService : IFocusService, IWayfinderSource, IDisposable
         var activeId = configService.Current.ActiveFocusPresetId;
         _activePreset = presets.FirstOrDefault(p => string.Equals(p.Id, activeId, StringComparison.OrdinalIgnoreCase))?.Clone()
                         ?? presets.First().Clone();
+        _presetSnapshot = _activePreset.Clone();
         _totalDuration = TimeSpan.FromMinutes(Math.Max(1, _activePreset.FocusMinutes));
         _remaining = _totalDuration;
     }
@@ -123,6 +136,7 @@ public sealed class FocusService : IFocusService, IWayfinderSource, IDisposable
         lock (_lock)
         {
             _activePreset = preset.Clone();
+            _presetSnapshot = _activePreset.Clone();
             if (_phase == FocusPhase.Idle)
             {
                 _totalDuration = TimeSpan.FromMinutes(Math.Max(1, _activePreset.FocusMinutes));
@@ -131,7 +145,8 @@ public sealed class FocusService : IFocusService, IWayfinderSource, IDisposable
             snapshot = BuildSnapshotUnsafe();
         }
 
-        _ = _configService.UpdateAsync(cfg => cfg.ActiveFocusPresetId = preset.Id);
+        _ = _configService.UpdateAsync(cfg => cfg.ActiveFocusPresetId = preset.Id)
+            .ContinueWith(t => _logger.Warning(t.Exception?.GetBaseException(), "保存专注预设配置失败。"), TaskContinuationOptions.OnlyOnFaulted);
         _logger.Information("切换专注预设: {Preset} ({Focus}/{Break} 分钟)",
             preset.Name, preset.FocusMinutes, preset.ShortBreakMinutes);
         _eventBus.Publish(new FocusStateChangedEvent(snapshot));
@@ -159,6 +174,7 @@ public sealed class FocusService : IFocusService, IWayfinderSource, IDisposable
                 CyclesBeforeLongBreak = 4,
                 SuppressReminderPopups = suppressPopups
             };
+            _presetSnapshot = _activePreset.Clone();
         }
 
         Start(taskTitle, linkedReminderId);
@@ -243,13 +259,21 @@ public sealed class FocusService : IFocusService, IWayfinderSource, IDisposable
 
     public async Task SkipPhaseAsync(CancellationToken ct = default)
     {
-        await CompleteCurrentPhaseAsync(completedNormally: false, ct).ConfigureAwait(false);
+        FocusSessionRecord? record;
+        FocusSnapshot snapshot;
+        lock (_lock)
+        {
+            CompleteCurrentPhaseLocked(completedNormally: false, out record, out snapshot);
+        }
+
+        await PublishPhaseCompletionAsync(record, snapshot, ct).ConfigureAwait(false);
     }
 
     public async Task AdvanceTickAsync(TimeSpan elapsed, CancellationToken ct = default)
     {
-        bool shouldComplete = false;
+        FocusSessionRecord? record = null;
         FocusSnapshot? snapshot = null;
+        bool completed = false;
 
         lock (_lock)
         {
@@ -262,7 +286,9 @@ public sealed class FocusService : IFocusService, IWayfinderSource, IDisposable
             if (_remaining <= TimeSpan.Zero)
             {
                 _remaining = TimeSpan.Zero;
-                shouldComplete = true;
+                CompleteCurrentPhaseLocked(completedNormally: true, out record, out var nextSnap);
+                snapshot = nextSnap;
+                completed = true;
             }
             else
             {
@@ -270,9 +296,9 @@ public sealed class FocusService : IFocusService, IWayfinderSource, IDisposable
             }
         }
 
-        if (shouldComplete)
+        if (completed)
         {
-            await CompleteCurrentPhaseAsync(completedNormally: true, ct).ConfigureAwait(false);
+            await PublishPhaseCompletionAsync(record, snapshot, ct).ConfigureAwait(false);
         }
         else if (snapshot is not null)
         {
@@ -282,50 +308,73 @@ public sealed class FocusService : IFocusService, IWayfinderSource, IDisposable
 
     public void StartTicker()
     {
-        if (_timerTask is not null)
+        lock (_tickerLock)
         {
-            return;
-        }
-
-        _timerCts = new CancellationTokenSource();
-        var ct = _timerCts.Token;
-        _timerTask = Task.Run(async () =>
-        {
-            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
-            while (!ct.IsCancellationRequested)
+            if (_timerTask is { IsCompleted: false })
             {
-                try
+                return;
+            }
+
+            var cts = new CancellationTokenSource();
+            var ct = cts.Token;
+            _timerCts = cts;
+            _timerTask = Task.Run(async () =>
+            {
+                using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+                while (!ct.IsCancellationRequested)
                 {
-                    if (!await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+                    try
+                    {
+                        if (!await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+                        {
+                            break;
+                        }
+                        await AdvanceTickAsync(TimeSpan.FromSeconds(1), ct).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
                     {
                         break;
                     }
-                    await AdvanceTickAsync(TimeSpan.FromSeconds(1), ct).ConfigureAwait(false);
+                    catch (Exception ex)
+                    {
+                        _logger.Error(ex, "专注计时器线程发生异常。");
+                    }
                 }
-                catch (OperationCanceledException)
-                {
-                    break;
-                }
-                catch (Exception ex)
-                {
-                    _logger.Error(ex, "专注计时器线程发生异常。");
-                }
-            }
-        }, ct);
+            }, ct);
+        }
     }
 
     public void StopTicker()
     {
-        var cts = Interlocked.Exchange(ref _timerCts, null);
+        CancellationTokenSource? cts;
+        Task? task;
+        lock (_tickerLock)
+        {
+            cts = _timerCts;
+            task = _timerTask;
+            _timerCts = null;
+            _timerTask = null;
+        }
+
         if (cts is null)
         {
             return;
         }
 
         try { cts.Cancel(); } catch { /* 忽略 */ }
-        try { _timerTask?.Wait(TimeSpan.FromSeconds(2)); } catch { /* 忽略 */ }
-        _timerTask = null;
-        cts.Dispose();
+        var finished = true;
+        if (task is not null)
+        {
+            try { finished = task.Wait(TimeSpan.FromSeconds(2)); } catch { /* 忽略 */ }
+        }
+        if (finished || task is null)
+        {
+            cts.Dispose();
+        }
+        else
+        {
+            _ = task.ContinueWith(_ => cts.Dispose(), TaskScheduler.Default);
+        }
     }
 
     public IReadOnlyList<FocusSessionRecord> GetHistory()
@@ -431,61 +480,59 @@ public sealed class FocusService : IFocusService, IWayfinderSource, IDisposable
         StopTicker();
     }
 
-    private async Task CompleteCurrentPhaseAsync(bool completedNormally, CancellationToken ct)
+    private void CompleteCurrentPhaseLocked(bool completedNormally, out FocusSessionRecord? record, out FocusSnapshot snapshot)
     {
-        FocusSessionRecord? record = null;
-        FocusSnapshot snapshot;
-
-        lock (_lock)
+        record = null;
+        var effectivePhase = _phase == FocusPhase.Paused ? _phaseBeforePause : _phase;
+        if (effectivePhase == FocusPhase.Focusing)
         {
-            var effectivePhase = _phase == FocusPhase.Paused ? _phaseBeforePause : _phase;
-            if (effectivePhase == FocusPhase.Focusing)
+            var startedAt = _currentSessionStartedAt ?? DateTimeOffset.Now;
+            var endedAt = DateTimeOffset.Now;
+            var plannedMinutes = Math.Max(1, _activePreset.FocusMinutes);
+            var actualMinutes = completedNormally
+                ? plannedMinutes
+                : Math.Max(0, (int)Math.Round((_totalDuration - _remaining).TotalMinutes));
+
+            record = new FocusSessionRecord
             {
-                var startedAt = _currentSessionStartedAt ?? DateTimeOffset.Now;
-                var endedAt = DateTimeOffset.Now;
-                var plannedMinutes = Math.Max(1, _activePreset.FocusMinutes);
-                var actualMinutes = completedNormally
-                    ? plannedMinutes
-                    : Math.Max(0, (int)Math.Round((_totalDuration - _remaining).TotalMinutes));
+                Id = Guid.NewGuid().ToString("N"),
+                PresetName = _activePreset.Name,
+                TaskTitle = _linkedTaskTitle ?? "未指定任务",
+                StartedAt = startedAt,
+                EndedAt = endedAt,
+                PlannedMinutes = plannedMinutes,
+                ActualMinutes = actualMinutes,
+                Completed = completedNormally
+            };
+            _history.Add(record);
 
-                record = new FocusSessionRecord
-                {
-                    Id = Guid.NewGuid().ToString("N"),
-                    PresetName = _activePreset.Name,
-                    TaskTitle = _linkedTaskTitle ?? "未指定任务",
-                    StartedAt = startedAt,
-                    EndedAt = endedAt,
-                    PlannedMinutes = plannedMinutes,
-                    ActualMinutes = actualMinutes,
-                    Completed = completedNormally
-                };
-                _history.Add(record);
-
-                if (completedNormally)
-                {
-                    _completedCycles++;
-                }
-
-                var isLongBreak = _completedCycles > 0 && _completedCycles % Math.Max(1, _activePreset.CyclesBeforeLongBreak) == 0;
-                _phase = isLongBreak ? FocusPhase.LongBreak : FocusPhase.ShortBreak;
-                _phaseBeforePause = _phase;
-                var breakMins = isLongBreak ? _activePreset.LongBreakMinutes : _activePreset.ShortBreakMinutes;
-                _totalDuration = TimeSpan.FromMinutes(Math.Max(1, breakMins));
-                _remaining = _totalDuration;
-                _currentSessionStartedAt = null;
-            }
-            else
+            if (completedNormally)
             {
-                _phase = FocusPhase.Idle;
-                _phaseBeforePause = FocusPhase.Idle;
-                _totalDuration = TimeSpan.FromMinutes(Math.Max(1, _activePreset.FocusMinutes));
-                _remaining = _totalDuration;
-                _currentSessionStartedAt = null;
+                _completedCycles++;
             }
 
-            snapshot = BuildSnapshotUnsafe();
+            var isLongBreak = _completedCycles > 0 && _completedCycles % Math.Max(1, _activePreset.CyclesBeforeLongBreak) == 0;
+            _phase = isLongBreak ? FocusPhase.LongBreak : FocusPhase.ShortBreak;
+            _phaseBeforePause = _phase;
+            var breakMins = isLongBreak ? _activePreset.LongBreakMinutes : _activePreset.ShortBreakMinutes;
+            _totalDuration = TimeSpan.FromMinutes(Math.Max(1, breakMins));
+            _remaining = _totalDuration;
+            _currentSessionStartedAt = null;
+        }
+        else
+        {
+            _phase = FocusPhase.Idle;
+            _phaseBeforePause = FocusPhase.Idle;
+            _totalDuration = TimeSpan.FromMinutes(Math.Max(1, _activePreset.FocusMinutes));
+            _remaining = _totalDuration;
+            _currentSessionStartedAt = null;
         }
 
+        snapshot = BuildSnapshotUnsafe();
+    }
+
+    private async Task PublishPhaseCompletionAsync(FocusSessionRecord? record, FocusSnapshot snapshot, CancellationToken ct)
+    {
         if (record is not null)
         {
             await SaveHistoryAsync(ct).ConfigureAwait(false);
@@ -499,12 +546,20 @@ public sealed class FocusService : IFocusService, IWayfinderSource, IDisposable
 
     private async Task SaveHistoryAsync(CancellationToken ct)
     {
-        List<FocusSessionRecord> snapshot;
-        lock (_lock)
+        await _saveGate.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            snapshot = _history.ToList();
+            List<FocusSessionRecord> snapshot;
+            lock (_lock)
+            {
+                snapshot = _history.ToList();
+            }
+            await JsonFileStore.SaveAsync(_historyPath, snapshot, ct).ConfigureAwait(false);
         }
-        await JsonFileStore.SaveAsync(_historyPath, snapshot, ct).ConfigureAwait(false);
+        finally
+        {
+            _saveGate.Release();
+        }
     }
 
     private FocusSnapshot BuildSnapshotUnsafe() => new()
@@ -513,10 +568,10 @@ public sealed class FocusService : IFocusService, IWayfinderSource, IDisposable
         IsPaused = _phase == FocusPhase.Paused,
         Remaining = _remaining,
         TotalDuration = _totalDuration,
-        ActivePreset = _activePreset.Clone(),
+        ActivePreset = _presetSnapshot,
         LinkedTaskTitle = _linkedTaskTitle,
         LinkedReminderId = _linkedReminderId,
         CompletedCycles = _completedCycles,
-        SuppressReminderPopups = _activePreset.SuppressReminderPopups
+        SuppressReminderPopups = _presetSnapshot.SuppressReminderPopups
     };
 }

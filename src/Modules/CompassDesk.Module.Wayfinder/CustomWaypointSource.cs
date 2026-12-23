@@ -12,6 +12,7 @@ public sealed class CustomWaypointSource : IWayfinderSource
     private readonly string _logDirectory;
     private readonly ILogger _logger;
     private readonly object _lock = new();
+    private readonly SemaphoreSlim _saveGate = new(1, 1);
     private List<CustomWaypoint> _waypoints = new();
 
     public string SourceId => "builtin.waypoints";
@@ -82,13 +83,22 @@ public sealed class CustomWaypointSource : IWayfinderSource
         bool pinnedToOverview = true,
         CancellationToken ct = default)
     {
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            throw new ArgumentException("路标标题不能为空。", nameof(title));
+        }
+        if (string.IsNullOrWhiteSpace(targetPath))
+        {
+            throw new ArgumentException("路标目标路径不能为空。", nameof(targetPath));
+        }
+
         var wp = new CustomWaypoint
         {
             Id = Guid.NewGuid().ToString("N"),
             Title = title.Trim(),
             TargetPath = targetPath.Trim(),
             Category = string.IsNullOrWhiteSpace(category) ? "常用路标" : category.Trim(),
-            GuideNote = guideNote.Trim(),
+            GuideNote = (guideNote ?? string.Empty).Trim(),
             Keywords = keywords?.Where(k => !string.IsNullOrWhiteSpace(k)).Select(k => k.Trim()).Distinct().ToList() ?? new List<string>(),
             PinnedToOverview = pinnedToOverview,
             CreatedAt = DateTimeOffset.Now
@@ -149,12 +159,20 @@ public sealed class CustomWaypointSource : IWayfinderSource
 
     private async Task SaveAsync(CancellationToken ct)
     {
-        List<CustomWaypoint> snapshot;
-        lock (_lock)
+        await _saveGate.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            snapshot = _waypoints.Select(w => w.Clone()).ToList();
+            List<CustomWaypoint> snapshot;
+            lock (_lock)
+            {
+                snapshot = _waypoints.Select(w => w.Clone()).ToList();
+            }
+            await JsonFileStore.SaveAsync(_storagePath, snapshot, ct).ConfigureAwait(false);
         }
-        await JsonFileStore.SaveAsync(_storagePath, snapshot, ct).ConfigureAwait(false);
+        finally
+        {
+            _saveGate.Release();
+        }
     }
 
     private List<CustomWaypoint> CreateInitialWaypoints() => new()

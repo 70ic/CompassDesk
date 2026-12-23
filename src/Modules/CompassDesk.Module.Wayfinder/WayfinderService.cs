@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using CompassDesk.Contracts.Abstractions;
 using CompassDesk.Contracts.Events;
@@ -19,6 +20,8 @@ public sealed class WayfinderService : IWayfinderService, IWayfinderRegistry
     private readonly List<IWayfinderSource> _sources = new();
     private readonly SemaphoreSlim _rebuildGate = new(1, 1);
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
+    private readonly ConcurrentDictionary<string, byte> _pendingSourceRefreshes = new(StringComparer.OrdinalIgnoreCase);
+    private int _coalesceLoopRunning;
     private sealed record SourceSnapshot(IWayfinderSource Source, IReadOnlyList<WayfinderEntry> Entries);
     private SourceSnapshot[] _liveSnapshot = Array.Empty<SourceSnapshot>();
     private WayfinderIndexStatus _status = new();
@@ -170,7 +173,7 @@ public sealed class WayfinderService : IWayfinderService, IWayfinderRegistry
                 var score = WayfinderScoring.Score(entry, prepared);
                 if (score == 0) continue;
 
-                var rank = new SearchRank(score, entry.Title, position++);
+                var rank = new SearchRank(score, entry.Title ?? string.Empty, position++);
                 if (best.Count < limit)
                     best.Enqueue(entry, rank);
                 else
@@ -241,7 +244,7 @@ public sealed class WayfinderService : IWayfinderService, IWayfinderRegistry
 
     public bool RevealInExplorer(WayfinderEntry entry)
     {
-        if (string.IsNullOrWhiteSpace(entry.TargetPath) || entry.TargetPath.Contains("://", StringComparison.Ordinal))
+        if (entry is null || string.IsNullOrWhiteSpace(entry.TargetPath) || entry.TargetPath.Contains("://", StringComparison.Ordinal))
         {
             return false;
         }
@@ -302,11 +305,20 @@ public sealed class WayfinderService : IWayfinderService, IWayfinderRegistry
 
     public async Task<WayfinderIndexRoot> AddIndexRootAsync(string displayName, string rootPath, int maxDepth = 2, CancellationToken ct = default)
     {
+        if (string.IsNullOrWhiteSpace(rootPath))
+        {
+            throw new ArgumentException("索引目录路径不能为空。", nameof(rootPath));
+        }
+
+        var trimmedRoot = rootPath.Trim();
+        var fallbackName = Path.GetFileName(trimmedRoot.TrimEnd('\\', '/'));
         var root = new WayfinderIndexRoot
         {
             Id = Guid.NewGuid().ToString("N"),
-            DisplayName = string.IsNullOrWhiteSpace(displayName) ? Path.GetFileName(rootPath.TrimEnd('\\', '/')) : displayName.Trim(),
-            RootPath = rootPath.Trim(),
+            DisplayName = string.IsNullOrWhiteSpace(displayName)
+                ? (string.IsNullOrWhiteSpace(fallbackName) ? trimmedRoot : fallbackName)
+                : displayName.Trim(),
+            RootPath = trimmedRoot,
             MaxDepth = Math.Clamp(maxDepth, 0, 8),
             Enabled = true
         };
@@ -346,6 +358,56 @@ public sealed class WayfinderService : IWayfinderService, IWayfinderRegistry
 
     internal Task<int> RefreshSourceAsync(string sourceId) =>
         RefreshSnapshotAsync(null, CancellationToken.None, sourceId);
+
+    internal void RequestSourceRefresh(string sourceId)
+    {
+        if (string.IsNullOrWhiteSpace(sourceId)) return;
+        _pendingSourceRefreshes[sourceId] = 0;
+        if (Interlocked.CompareExchange(ref _coalesceLoopRunning, 1, 0) != 0)
+        {
+            return;
+        }
+
+        // Start draining synchronously up to the first real await so single mutations
+        // (e.g. AddAsync -> Search) stay immediately visible while bursts still coalesce.
+        _ = DrainPendingSourceRefreshesAsync();
+    }
+
+    private async Task DrainPendingSourceRefreshesAsync()
+    {
+        try
+        {
+            while (true)
+            {
+                var keys = _pendingSourceRefreshes.Keys.ToArray();
+                if (keys.Length == 0)
+                {
+                    break;
+                }
+
+                foreach (var key in keys)
+                {
+                    _pendingSourceRefreshes.TryRemove(key, out _);
+                    try
+                    {
+                        await RefreshSourceAsync(key).ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.Warning(ex, "合并刷新指路源 {SourceId} 失败。", key);
+                    }
+                }
+            }
+        }
+        finally
+        {
+            Volatile.Write(ref _coalesceLoopRunning, 0);
+            if (!_pendingSourceRefreshes.IsEmpty)
+            {
+                RequestSourceRefresh(_pendingSourceRefreshes.Keys.FirstOrDefault() ?? string.Empty);
+            }
+        }
+    }
 
     private async Task<int> RefreshSnapshotAsync(Stopwatch? rebuild, CancellationToken ct, string? changedSourceId = null)
     {

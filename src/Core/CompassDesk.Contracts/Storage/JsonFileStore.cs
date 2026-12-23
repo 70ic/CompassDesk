@@ -88,7 +88,7 @@ public static class JsonFileStore
             }
 
             ct.ThrowIfCancellationRequested();
-            File.Move(tempPath, fullPath, overwrite: true);
+            await MoveFileWithRetryAsync(tempPath, fullPath, ct).ConfigureAwait(false);
             created = false;
         }
         finally
@@ -98,6 +98,23 @@ public static class JsonFileStore
                 try { File.Delete(tempPath); } catch { /* 忽略清理异常 */ }
             }
             gate.Release();
+        }
+    }
+
+    private static async Task MoveFileWithRetryAsync(string sourcePath, string destinationPath, CancellationToken ct)
+    {
+        const int maxAttempts = 5;
+        for (int attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            try
+            {
+                File.Move(sourcePath, destinationPath, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (attempt < maxAttempts && ex is IOException or UnauthorizedAccessException)
+            {
+                await Task.Delay(15 * attempt, ct).ConfigureAwait(false);
+            }
         }
     }
 }

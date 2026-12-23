@@ -44,32 +44,16 @@
                 <Trigger.EnterActions>
                   <BeginStoryboard>
                     <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="BaseContent" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18">
-                        <DoubleAnimation.EasingFunction>
-                          <QuadraticEase EasingMode="EaseIn" />
-                        </DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                      <DoubleAnimation Storyboard.TargetName="HoverContent" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.18">
-                        <DoubleAnimation.EasingFunction>
-                          <QuadraticEase EasingMode="EaseOut" />
-                        </DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
+                      <DoubleAnimation Storyboard.TargetName="BaseContent" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18" EasingFunction="{StaticResource EaseInQuad}" />
+                      <DoubleAnimation Storyboard.TargetName="HoverContent" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.18" EasingFunction="{StaticResource EaseOutQuad}" />
                     </Storyboard>
                   </BeginStoryboard>
                 </Trigger.EnterActions>
                 <Trigger.ExitActions>
                   <BeginStoryboard>
                     <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="BaseContent" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.20">
-                        <DoubleAnimation.EasingFunction>
-                          <QuadraticEase EasingMode="EaseOut" />
-                        </DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                      <DoubleAnimation Storyboard.TargetName="HoverContent" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.20">
-                        <DoubleAnimation.EasingFunction>
-                          <QuadraticEase EasingMode="EaseIn" />
-                        </DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
+                      <DoubleAnimation Storyboard.TargetName="BaseContent" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.20" EasingFunction="{StaticResource EaseOutQuad}" />
+                      <DoubleAnimation Storyboard.TargetName="HoverContent" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.20" EasingFunction="{StaticResource EaseInQuad}" />
                     </Storyboard>
                   </BeginStoryboard>
                 </Trigger.ExitActions>
@@ -80,22 +64,14 @@
                 <Trigger.EnterActions>
                   <BeginStoryboard>
                     <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="Indicator" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.18">
-                        <DoubleAnimation.EasingFunction>
-                          <QuadraticEase EasingMode="EaseOut" />
-                        </DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
+                      <DoubleAnimation Storyboard.TargetName="Indicator" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.18" EasingFunction="{StaticResource EaseOutQuad}" />
                     </Storyboard>
                   </BeginStoryboard>
                 </Trigger.EnterActions>
                 <Trigger.ExitActions>
                   <BeginStoryboard>
                     <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="Indicator" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18">
-                        <DoubleAnimation.EasingFunction>
-                          <QuadraticEase EasingMode="EaseOut" />
-                        </DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
+                      <DoubleAnimation Storyboard.TargetName="Indicator" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18" EasingFunction="{StaticResource EaseOutQuad}" />
                     </Storyboard>
                   </BeginStoryboard>
                 </Trigger.ExitActions>
@@ -117,8 +93,8 @@
     <!-- 左侧可滚动设置主体 -->
     <ScrollViewer x:Name="SettingsScroll" Grid.Column="0" VerticalScrollBarVisibility="Auto" ScrollChanged="SettingsScroll_OnScrollChanged">
       <StackPanel x:Name="SectionsPanel" Margin="0,0,10,48">
-        <TextBlock Text="{Binding [settings.title], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,6" />
-        <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource InfoBrush}" FontSize="12" Margin="2,0,0,12" />
+        <TextBlock Text="{Binding [settings.title], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,12" />
+        <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource FeedbackBannerTextStyle}" Margin="2,0,0,12" />
 
         <!-- 常规与语言 -->
         <Border x:Name="SecGeneral" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
@@ -207,22 +183,14 @@
                               <Trigger.EnterActions>
                                 <BeginStoryboard>
                                   <Storyboard>
-                                    <DoubleAnimation Storyboard.TargetName="HoverRing" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.15">
-                                      <DoubleAnimation.EasingFunction>
-                                        <QuadraticEase EasingMode="EaseOut" />
-                                      </DoubleAnimation.EasingFunction>
-                                    </DoubleAnimation>
+                                    <DoubleAnimation Storyboard.TargetName="HoverRing" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.15" EasingFunction="{StaticResource EaseOutQuad}" />
                                   </Storyboard>
                                 </BeginStoryboard>
                               </Trigger.EnterActions>
                               <Trigger.ExitActions>
                                 <BeginStoryboard>
                                   <Storyboard>
-                                    <DoubleAnimation Storyboard.TargetName="HoverRing" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18">
-                                      <DoubleAnimation.EasingFunction>
-                                        <QuadraticEase EasingMode="EaseOut" />
-                                      </DoubleAnimation.EasingFunction>
-                                    </DoubleAnimation>
+                                    <DoubleAnimation Storyboard.TargetName="HoverRing" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18" EasingFunction="{StaticResource EaseOutQuad}" />
                                   </Storyboard>
                                 </BeginStoryboard>
                               </Trigger.ExitActions>
@@ -339,7 +307,7 @@
                       </StackPanel>
                       <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="{Binding StateText}" FontSize="11.5" Foreground="{DynamicResource AccentBrush}" Margin="0,0,10,0" VerticalAlignment="Center" />
-                        <Button Content="{Binding [common.toggleEnableDisable], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource HoverLinkButtonStyle}"
+                        <Button Content="{Binding ToggleActionLabel}" Style="{StaticResource HoverLinkButtonStyle}"
                                 Command="{Binding DataContext.TogglePluginCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                 CommandParameter="{Binding Info}" />
                       </StackPanel>
