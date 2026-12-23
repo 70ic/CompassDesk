@@ -10,6 +10,7 @@ TEST_PROJ := tests\CompassDesk.Tests\CompassDesk.Tests.csproj
 MOD_WAYFINDER := src\Modules\CompassDesk.Module.Wayfinder\CompassDesk.Module.Wayfinder.csproj
 MOD_REMINDERS := src\Modules\CompassDesk.Module.Reminders\CompassDesk.Module.Reminders.csproj
 MOD_FOCUS := src\Modules\CompassDesk.Module.Focus\CompassDesk.Module.Focus.csproj
+MOD_DESKTOPCARDS := src\Modules\CompassDesk.Module.DesktopCards\CompassDesk.Module.DesktopCards.csproj
 PLUGIN_QUICKGUIDE := plugins\CompassDesk.Plugin.QuickGuide\CompassDesk.Plugin.QuickGuide.csproj
 
 .PHONY: help modules plugins app publish release test stress smoke audit clean
@@ -27,7 +28,7 @@ help:
 	@echo   make clean     - Remove bin/ and obj/ directories
 
 modules:
-	@$(PWSH) "$(FIND_DOTNET); foreach ($$p in @('$(MOD_WAYFINDER)','$(MOD_REMINDERS)','$(MOD_FOCUS)')) { & $$d build $$p -c $(CONFIG) -p:DebugType=none -p:DebugSymbols=false; if ($$LASTEXITCODE -ne 0) { exit $$LASTEXITCODE } }"
+	@$(PWSH) "$(FIND_DOTNET); foreach ($$p in @('$(MOD_WAYFINDER)','$(MOD_REMINDERS)','$(MOD_FOCUS)','$(MOD_DESKTOPCARDS)')) { & $$d build $$p -c $(CONFIG) -p:DebugType=none -p:DebugSymbols=false; if ($$LASTEXITCODE -ne 0) { exit $$LASTEXITCODE } }"
 
 plugins:
 	@$(PWSH) "$(FIND_DOTNET); & $$d build '$(PLUGIN_QUICKGUIDE)' -c $(CONFIG) -p:DebugType=none -p:DebugSymbols=false; exit $$LASTEXITCODE"

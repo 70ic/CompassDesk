@@ -1,4 +1,4 @@
-# CompassDesk α1.0
+# CompassDesk α1.1
 
 基于 C#（.NET 8 + WPF）的模块化桌面工作台：日常提醒、专注模式、本机索引指路、三阶段动态插件加载与 Serilog 日志排查。
 
@@ -13,6 +13,7 @@ src/Modules/                     # Stage 2 本体模块（发布至 plugins/）
   CompassDesk.Module.Wayfinder/
   CompassDesk.Module.Reminders/
   CompassDesk.Module.Focus/
+  CompassDesk.Module.DesktopCards/
 src/Shell/
   CompassDesk.App/               # WPF 宿主壳层
 plugins/
@@ -38,7 +39,7 @@ scripts/
 ## 启动流程
 
 1. **Stage 1**：加载本体与 5 个核心模块（总览、插件扩展、模块中心、日志排查、设置）。
-2. **Stage 2**：从 `plugins/` 加载 `tier: BuiltInModule` 的官方模块（Wayfinder / Reminders / Focus）。
+2. **Stage 2**：从 `plugins/` 加载 `tier: BuiltInModule` 的官方模块（Wayfinder / Reminders / Focus / DesktopCards）。
 3. **Stage 3**：从 `plugins/` 加载 `UserModule` 与 `UserPlugin`。
 
 ## 插件开发

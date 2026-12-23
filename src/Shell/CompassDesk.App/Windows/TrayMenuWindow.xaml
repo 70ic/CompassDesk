@@ -1,0 +1,369 @@
+<Window x:Class="CompassDesk.App.Windows.TrayMenuWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:CompassDesk.App.Localization"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        Topmost="True"
+        ResizeMode="NoResize"
+        SizeToContent="WidthAndHeight"
+        FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI, sans-serif"
+        RenderOptions.ClearTypeHint="Enabled"
+        KeyDown="Window_OnKeyDown"
+        Deactivated="Window_OnDeactivated">
+  <Window.Resources>
+    <SolidColorBrush x:Key="MenuRowHoverBrush" Color="#1C1E26" />
+    <SolidColorBrush x:Key="MenuDividerBrush" Color="#1F212A" />
+
+    <Style x:Key="MenuDividerStyle" TargetType="Border">
+      <Setter Property="Height" Value="1" />
+      <Setter Property="Background" Value="{DynamicResource MenuDividerBrush}" />
+      <Setter Property="Margin" Value="8,4" />
+    </Style>
+
+    <Style x:Key="TrayHeaderButtonStyle" TargetType="Button">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Height" Value="36" />
+      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid>
+              <Border x:Name="HoverBg"
+                      CornerRadius="8"
+                      Background="{DynamicResource MenuRowHoverBrush}"
+                      Opacity="0"
+                      IsHitTestVisible="False" />
+              <ContentPresenter Margin="{TemplateBinding Padding}"
+                                VerticalAlignment="Center"
+                                HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Trigger.EnterActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="HoverBg" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.13" EasingFunction="{StaticResource EaseOutQuad}" />
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.EnterActions>
+                <Trigger.ExitActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="HoverBg" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16" EasingFunction="{StaticResource EaseOutQuad}" />
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.ExitActions>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Opacity" Value="0.72" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="TrayQuickIconButtonStyle" TargetType="Button">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Height" Value="38" />
+      <Setter Property="Margin" Value="1,0" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid>
+              <Border x:Name="HoverBg"
+                      CornerRadius="8"
+                      Background="{DynamicResource MenuRowHoverBrush}"
+                      Opacity="0"
+                      IsHitTestVisible="False" />
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                <Trigger.EnterActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="HoverBg" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.13" EasingFunction="{StaticResource EaseOutQuad}" />
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.EnterActions>
+                <Trigger.ExitActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="HoverBg" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16" EasingFunction="{StaticResource EaseOutQuad}" />
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.ExitActions>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Opacity" Value="0.62" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="TrayMenuRowButtonStyle" TargetType="Button">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Height" Value="34" />
+      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="FontSize" Value="12.5" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid>
+              <Border x:Name="HoverBg"
+                      CornerRadius="8"
+                      Background="{DynamicResource MenuRowHoverBrush}"
+                      Opacity="0"
+                      IsHitTestVisible="False" />
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="{TemplateBinding Padding}">
+                <TextBlock Text="{TemplateBinding Tag}"
+                           FontFamily="Segoe MDL2 Assets"
+                           FontSize="13"
+                           Width="22"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           VerticalAlignment="Center" />
+                <TextBlock Text="{TemplateBinding Content}"
+                           FontSize="{TemplateBinding FontSize}"
+                           Foreground="{TemplateBinding Foreground}"
+                           VerticalAlignment="Center" />
+              </StackPanel>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Trigger.EnterActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="HoverBg" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.13" EasingFunction="{StaticResource EaseOutQuad}" />
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.EnterActions>
+                <Trigger.ExitActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="HoverBg" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16" EasingFunction="{StaticResource EaseOutQuad}" />
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.ExitActions>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Opacity" Value="0.68" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="TrayDangerRowButtonStyle" TargetType="Button">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Height" Value="34" />
+      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="FontSize" Value="12.5" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid>
+              <Border x:Name="HoverBg"
+                      CornerRadius="8"
+                      Background="{DynamicResource DangerSoftBrush}"
+                      Opacity="0"
+                      IsHitTestVisible="False" />
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="{TemplateBinding Padding}">
+                <TextBlock x:Name="IconTb"
+                           Text="{TemplateBinding Tag}"
+                           FontFamily="Segoe MDL2 Assets"
+                           FontSize="13"
+                           Width="22"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           VerticalAlignment="Center" />
+                <TextBlock x:Name="LabelTb"
+                           Text="{TemplateBinding Content}"
+                           FontSize="{TemplateBinding FontSize}"
+                           Foreground="{TemplateBinding Foreground}"
+                           VerticalAlignment="Center" />
+              </StackPanel>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="IconTb" Property="Foreground" Value="{DynamicResource DangerBrush}" />
+                <Setter TargetName="LabelTb" Property="Foreground" Value="{DynamicResource DangerBrush}" />
+                <Trigger.EnterActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="HoverBg" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.13" EasingFunction="{StaticResource EaseOutQuad}" />
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.EnterActions>
+                <Trigger.ExitActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="HoverBg" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16" EasingFunction="{StaticResource EaseOutQuad}" />
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.ExitActions>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Opacity" Value="0.68" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+
+  <Grid Margin="14">
+    <Border x:Name="MenuCard"
+            Width="224"
+            CornerRadius="12"
+            BorderThickness="1"
+            Padding="6,6"
+            SnapsToDevicePixels="True"
+            Opacity="0">
+      <Border.Effect>
+        <DropShadowEffect x:Name="MenuShadow"
+                          BlurRadius="18"
+                          ShadowDepth="4"
+                          Direction="270"
+                          Color="#000000"
+                          Opacity="0.5" />
+      </Border.Effect>
+      <Border.RenderTransform>
+        <TranslateTransform x:Name="MenuSlideTransform" Y="6" />
+      </Border.RenderTransform>
+
+      <StackPanel>
+        <!-- Header row: brand + live status -->
+        <Button Style="{StaticResource TrayHeaderButtonStyle}" Click="OpenMain_OnClick">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0"
+                       Text="&#xE707;"
+                       FontFamily="Segoe MDL2 Assets"
+                       FontSize="13.5"
+                       Foreground="{DynamicResource AccentBrush}"
+                       VerticalAlignment="Center"
+                       Margin="0,0,8,0" />
+            <TextBlock Grid.Column="1"
+                       Text="CompassDesk"
+                       FontSize="13"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextPrimaryBrush}"
+                       VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="StatusText"
+                       Grid.Column="2"
+                       FontSize="11"
+                       Typography.NumeralAlignment="Tabular"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       VerticalAlignment="Center"
+                       Margin="8,0,0,0" />
+          </Grid>
+        </Button>
+
+        <Border Style="{StaticResource MenuDividerStyle}" />
+
+        <!-- 4-icon Quick-Action Strip -->
+        <UniformGrid Columns="4" Margin="2,0">
+          <Button Style="{StaticResource TrayQuickIconButtonStyle}"
+                  ToolTip="{Binding [tray.quick.home], Source={x:Static loc:Loc.Instance}}"
+                  Click="OpenMain_OnClick">
+            <TextBlock Text="&#xE80F;" FontFamily="Segoe MDL2 Assets" FontSize="15"
+                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+          </Button>
+          <Button x:Name="FocusQuickBtn"
+                  Style="{StaticResource TrayQuickIconButtonStyle}"
+                  Click="ToggleFocus_OnClick">
+            <TextBlock x:Name="FocusGlyph" Text="&#xE768;" FontFamily="Segoe MDL2 Assets" FontSize="15"
+                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+          </Button>
+          <Button Style="{StaticResource TrayQuickIconButtonStyle}"
+                  ToolTip="{Binding [tray.quick.themeToggle], Source={x:Static loc:Loc.Instance}}"
+                  Click="ToggleTheme_OnClick">
+            <TextBlock x:Name="ThemeGlyph" Text="&#xE706;" FontFamily="Segoe MDL2 Assets" FontSize="15"
+                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+          </Button>
+          <Button x:Name="MemQuickBtn"
+                  Style="{StaticResource TrayQuickIconButtonStyle}"
+                  ToolTip="{Binding [tray.quick.trimMemory], Source={x:Static loc:Loc.Instance}}"
+                  Click="TrimMemory_OnClick">
+            <TextBlock x:Name="MemGlyph" Text="&#xE9D9;" FontFamily="Segoe MDL2 Assets" FontSize="15"
+                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+          </Button>
+        </UniformGrid>
+
+        <Border Style="{StaticResource MenuDividerStyle}" />
+
+        <!-- Group 1: Main & Desktop Cards -->
+        <Button Style="{StaticResource TrayMenuRowButtonStyle}"
+                Tag="&#xE8A1;"
+                Content="{Binding [tray.open], Source={x:Static loc:Loc.Instance}}"
+                Click="OpenMain_OnClick" />
+        <Button Style="{StaticResource TrayMenuRowButtonStyle}"
+                Tag="&#xE8A9;"
+                Content="{Binding [tray.desktopCards], Source={x:Static loc:Loc.Instance}}"
+                Click="OpenDesktopCards_OnClick" />
+
+        <Border Style="{StaticResource MenuDividerStyle}" />
+
+        <!-- Group 2: Card Visibility -->
+        <Button Style="{StaticResource TrayMenuRowButtonStyle}"
+                Tag="&#xE7B3;"
+                Content="{Binding [tray.showAllCards], Source={x:Static loc:Loc.Instance}}"
+                Click="ShowAllCards_OnClick" />
+        <Button Style="{StaticResource TrayMenuRowButtonStyle}"
+                Tag="&#xED1A;"
+                Content="{Binding [tray.hideAllCards], Source={x:Static loc:Loc.Instance}}"
+                Click="HideAllCards_OnClick" />
+
+        <Border Style="{StaticResource MenuDividerStyle}" />
+
+        <!-- Group 3: Settings -->
+        <Button Style="{StaticResource TrayMenuRowButtonStyle}"
+                Tag="&#xE713;"
+                Content="{Binding [tray.settings], Source={x:Static loc:Loc.Instance}}"
+                Click="OpenSettings_OnClick" />
+
+        <Border Style="{StaticResource MenuDividerStyle}" />
+
+        <!-- Group 4: Exit -->
+        <Button Style="{StaticResource TrayDangerRowButtonStyle}"
+                Tag="&#xE7E8;"
+                Content="{Binding [tray.exit], Source={x:Static loc:Loc.Instance}}"
+                Click="Exit_OnClick" />
+      </StackPanel>
+    </Border>
+  </Grid>
+</Window>

@@ -20,6 +20,7 @@ public sealed class PluginHostService : IPluginHostService
     private readonly IServiceLocator _services;
     private readonly IModuleManager _moduleManager;
     private readonly IZoneContributionRegistry _zoneContributions;
+    private readonly IDesktopCardRegistry? _desktopCardRegistry;
     private readonly ILogger _logger;
 
     private readonly object _lock = new();
@@ -49,7 +50,8 @@ public sealed class PluginHostService : IPluginHostService
         IEventBus eventBus,
         IServiceLocator services,
         IModuleManager moduleManager,
-        IZoneContributionRegistry zoneContributions)
+        IZoneContributionRegistry zoneContributions,
+        IDesktopCardRegistry? desktopCardRegistry = null)
     {
         PrimaryPluginDirectory = Path.GetFullPath(primaryPluginDirectory);
         Directory.CreateDirectory(PrimaryPluginDirectory);
@@ -60,6 +62,7 @@ public sealed class PluginHostService : IPluginHostService
         _services = services;
         _moduleManager = moduleManager;
         _zoneContributions = zoneContributions;
+        _desktopCardRegistry = desktopCardRegistry;
         _logger = diagnostics.CreateZoneLogger("Plugins");
     }
 
@@ -230,6 +233,7 @@ public sealed class PluginHostService : IPluginHostService
         }
 
         var wayfinderRegistry = _services.GetService<IWayfinderRegistry>();
+        var desktopCardRegistry = _desktopCardRegistry ?? _services.GetService<IDesktopCardRegistry>();
 
         foreach (var handle in toUnload.AsEnumerable().Reverse())
         {
@@ -251,6 +255,15 @@ public sealed class PluginHostService : IPluginHostService
                 {
                     wayfinderRegistry.UnregisterSource(sourceId);
                 }
+            }
+
+            if (desktopCardRegistry is not null)
+            {
+                foreach (var cardId in handle.RegisteredDesktopCardIds)
+                {
+                    desktopCardRegistry.UnregisterProvider(cardId);
+                }
+                desktopCardRegistry.UnregisterByOwner(handle.PluginId);
             }
 
             _zoneContributions.UnregisterByPlugin(handle.PluginId);
@@ -393,6 +406,7 @@ public sealed class PluginHostService : IPluginHostService
 
         PluginLoadContext? loadContext = null;
         var registeredSourceIds = new List<string>();
+        var registeredDesktopCardIds = new List<string>();
         string? registeredModuleId = null;
         IPlugin? pluginInstance = null;
         var zoneContributionCount = 0;
@@ -451,6 +465,10 @@ public sealed class PluginHostService : IPluginHostService
                 IWayfinderRegistry? trackingWayfinder = wayfinderRegistry is not null
                     ? new TrackingWayfinderRegistry(wayfinderRegistry, registeredSourceIds)
                     : null;
+                var desktopCardRegistry = _desktopCardRegistry ?? _services.GetService<IDesktopCardRegistry>();
+                IDesktopCardRegistry? trackingDesktopCards = desktopCardRegistry is not null
+                    ? new TrackingDesktopCardRegistry(desktopCardRegistry, manifest.Id, registeredDesktopCardIds)
+                    : null;
                 var trackingContributions = new TrackingZoneContributionRegistry(_zoneContributions, manifest.Id);
 
                 var pluginDataDir = Path.Combine(_configService.DataDirectory, "plugins", manifest.Id);
@@ -462,6 +480,7 @@ public sealed class PluginHostService : IPluginHostService
                     modules: _moduleManager,
                     eventBus: _eventBus,
                     wayfinderRegistry: trackingWayfinder,
+                    desktopCardRegistry: trackingDesktopCards,
                     zoneContributions: trackingContributions,
                     pluginDataDirectory: pluginDataDir,
                     hostVersion: AppMetadata.DisplayVersion);
@@ -492,7 +511,7 @@ public sealed class PluginHostService : IPluginHostService
                 ContributedZoneCount = zoneContributionCount
             };
 
-            return (info, new LoadedHandle(manifest.Id, pluginInstance, registeredModuleId, loadContext, registeredSourceIds));
+            return (info, new LoadedHandle(manifest.Id, pluginInstance, registeredModuleId, loadContext, registeredSourceIds, registeredDesktopCardIds));
         }
         catch (Exception ex)
         {
@@ -511,6 +530,15 @@ public sealed class PluginHostService : IPluginHostService
                 {
                     wayfinderRegistry.UnregisterSource(sid);
                 }
+            }
+            var desktopCardRegistry = _desktopCardRegistry ?? _services.GetService<IDesktopCardRegistry>();
+            if (desktopCardRegistry is not null)
+            {
+                foreach (var cid in registeredDesktopCardIds)
+                {
+                    desktopCardRegistry.UnregisterProvider(cid);
+                }
+                desktopCardRegistry.UnregisterByOwner(manifest.Id);
             }
             _zoneContributions.UnregisterByPlugin(manifest.Id);
             if (!string.IsNullOrWhiteSpace(registeredModuleId))
@@ -564,7 +592,8 @@ public sealed class PluginHostService : IPluginHostService
         IPlugin? PluginInstance,
         string? RegisteredModuleId,
         PluginLoadContext LoadContext,
-        List<string> RegisteredSourceIds);
+        List<string> RegisteredSourceIds,
+        List<string> RegisteredDesktopCardIds);
 
     private sealed class PluginContext : IPluginContext
     {
@@ -573,9 +602,11 @@ public sealed class PluginHostService : IPluginHostService
         public IModuleManager Modules { get; }
         public IEventBus EventBus { get; }
         public IWayfinderRegistry? WayfinderRegistry { get; }
+        public IDesktopCardRegistry? DesktopCardRegistry { get; }
         public IZoneContributionRegistry ZoneContributions { get; }
         public IReminderService? Reminders => Services.GetService<IReminderService>();
         public IFocusService? Focus => Services.GetService<IFocusService>();
+        public IDesktopCardService? DesktopCards => Services.GetService<IDesktopCardService>();
         public string PluginDataDirectory { get; }
         public string HostVersion { get; }
 
@@ -585,6 +616,7 @@ public sealed class PluginHostService : IPluginHostService
             IModuleManager modules,
             IEventBus eventBus,
             IWayfinderRegistry? wayfinderRegistry,
+            IDesktopCardRegistry? desktopCardRegistry,
             IZoneContributionRegistry zoneContributions,
             string pluginDataDirectory,
             string hostVersion)
@@ -594,10 +626,68 @@ public sealed class PluginHostService : IPluginHostService
             Modules = modules;
             EventBus = eventBus;
             WayfinderRegistry = wayfinderRegistry;
+            DesktopCardRegistry = desktopCardRegistry;
             ZoneContributions = zoneContributions;
             PluginDataDirectory = pluginDataDirectory;
             HostVersion = hostVersion;
         }
+    }
+
+    private sealed class TrackingDesktopCardRegistry : IDesktopCardRegistry
+    {
+        private readonly IDesktopCardRegistry _inner;
+        private readonly string _ownerId;
+        private readonly List<string> _trackedIds;
+
+        public TrackingDesktopCardRegistry(IDesktopCardRegistry inner, string ownerId, List<string> trackedIds)
+        {
+            _inner = inner;
+            _ownerId = ownerId;
+            _trackedIds = trackedIds;
+        }
+
+        public void RegisterProvider(DesktopCardProviderRegistration registration)
+        {
+            ArgumentNullException.ThrowIfNull(registration);
+            if (!string.Equals(registration.OwnerId, _ownerId, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException($"桌面卡片 OwnerId 必须与插件 ID 一致: {_ownerId}");
+            }
+            var existing = _inner.GetProvider(registration.CardId);
+            if (existing is not null && !string.Equals(existing.OwnerId, _ownerId, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException($"桌面卡片 ID 已被其他模块或插件注册: {registration.CardId}");
+            }
+            _inner.RegisterProvider(registration);
+            if (!_trackedIds.Contains(registration.CardId, StringComparer.OrdinalIgnoreCase))
+            {
+                _trackedIds.Add(registration.CardId);
+            }
+        }
+
+        public void UnregisterProvider(string cardId)
+        {
+            if (!_trackedIds.Contains(cardId, StringComparer.OrdinalIgnoreCase)) return;
+            _inner.UnregisterProvider(cardId);
+            _trackedIds.RemoveAll(id => string.Equals(id, cardId, StringComparison.OrdinalIgnoreCase));
+        }
+
+        public void UnregisterByOwner(string ownerId)
+        {
+            if (!string.Equals(ownerId, _ownerId, StringComparison.OrdinalIgnoreCase)) return;
+            _inner.UnregisterByOwner(_ownerId);
+            _trackedIds.Clear();
+        }
+
+        public void NotifyProviderUpdated(string cardId)
+        {
+            if (!_trackedIds.Contains(cardId, StringComparer.OrdinalIgnoreCase)) return;
+            _inner.NotifyProviderUpdated(cardId);
+        }
+
+        public IReadOnlyList<DesktopCardProviderRegistration> GetProviders() => _inner.GetProviders();
+
+        public DesktopCardProviderRegistration? GetProvider(string cardId) => _inner.GetProvider(cardId);
     }
 
     private sealed class TrackingWayfinderRegistry : IWayfinderRegistry

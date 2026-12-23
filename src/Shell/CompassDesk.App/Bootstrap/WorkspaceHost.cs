@@ -100,6 +100,7 @@ public sealed class WorkspaceHost : IAsyncDisposable
     public WorkspaceConfigService ConfigService { get; }
     public LocalizationService Localization { get; }
     public ZoneContributionRegistry ZoneContributions { get; }
+    public DesktopCardRegistry DesktopCardRegistry { get; }
     public ModuleManager ModuleManager { get; }
     public PluginHostService PluginHost { get; }
     public ILogger HostLogger { get; }
@@ -107,6 +108,7 @@ public sealed class WorkspaceHost : IAsyncDisposable
     public IReminderService? ReminderService => Services.GetService<IReminderService>();
     public IFocusService? FocusService => Services.GetService<IFocusService>();
     public IWayfinderService? WayfinderService => Services.GetService<IWayfinderService>();
+    public IDesktopCardService? DesktopCardService => Services.GetService<IDesktopCardService>();
 
     public WorkspaceHost(string? baseDirectory = null, string? dataDirectoryOverride = null)
     {
@@ -136,6 +138,7 @@ public sealed class WorkspaceHost : IAsyncDisposable
         ConfigService = new WorkspaceConfigService(DataDirectory, EventBus, Diagnostics.CreateZoneLogger("Config"));
         Localization = new LocalizationService(TranslateDirectory, EventBus, Diagnostics.CreateZoneLogger("Localization"));
         ZoneContributions = new ZoneContributionRegistry(Diagnostics.CreateZoneLogger("Plugins"));
+        DesktopCardRegistry = new DesktopCardRegistry(EventBus, Diagnostics.CreateZoneLogger("DesktopCards"));
 
         ModuleManager = new ModuleManager(
             DataDirectory,
@@ -153,7 +156,8 @@ public sealed class WorkspaceHost : IAsyncDisposable
             EventBus,
             Services,
             ModuleManager,
-            ZoneContributions);
+            ZoneContributions,
+            DesktopCardRegistry);
 
         // 注册本体核心基础设施服务
         Services.RegisterSingleton<IDiagnosticsService>(Diagnostics);
@@ -161,6 +165,7 @@ public sealed class WorkspaceHost : IAsyncDisposable
         Services.RegisterSingleton<IWorkspaceConfigService>(ConfigService);
         Services.RegisterSingleton<ILocalizationService>(Localization);
         Services.RegisterSingleton<IZoneContributionRegistry>(ZoneContributions);
+        Services.RegisterSingleton<IDesktopCardRegistry>(DesktopCardRegistry);
         Services.RegisterSingleton<IModuleManager>(ModuleManager);
         Services.RegisterSingleton<IPluginHostService>(PluginHost);
 
@@ -174,7 +179,7 @@ public sealed class WorkspaceHost : IAsyncDisposable
             new[] { "Dashboard" }));
 
         ModuleManager.RegisterModule(new ShellCoreModule(
-            "module.plugins", "插件扩展", "plugins/ 扩展清单与卡片。", "\uEA86", 4,
+            "module.plugins", "插件扩展", "plugins/ 扩展清单与卡片。", "\uEA86", 5,
             new[] { "PluginBrowser", "TutorialLauncher" },
             customHealthCheck: () =>
             {
@@ -191,15 +196,15 @@ public sealed class WorkspaceHost : IAsyncDisposable
             }));
 
         ModuleManager.RegisterModule(new ShellCoreModule(
-            "module.modules", "模块中心", "模块依赖、状态、热启停与健康检查。", "\uE74C", 5,
+            "module.modules", "模块中心", "模块依赖、状态、热启停与健康检查。", "\uE74C", 6,
             new[] { "ModuleInspector", "HealthMonitor" }));
 
         ModuleManager.RegisterModule(new ShellCoreModule(
-            "module.diagnostics", "日志排查", "Serilog 实时日志流与报告导出。", "\uE9D9", 6,
+            "module.diagnostics", "日志排查", "Serilog 实时日志流与报告导出。", "\uE9D9", 7,
             new[] { "SerilogViewer", "DiagnosticsExport" }));
 
         ModuleManager.RegisterModule(new ShellCoreModule(
-            "module.settings", "自定义与设置", "主题、强调色与插件设置。", "\uE713", 7,
+            "module.settings", "自定义与设置", "主题、强调色与插件设置。", "\uE713", 8,
             new[] { "ThemeSettings", "PluginSettings" }));
     }
 
@@ -278,7 +283,8 @@ public sealed class WorkspaceHost : IAsyncDisposable
             $"已注册服务: {string.Join(", ", Services.GetRegisteredServiceNames())}",
             $"待办提醒: {reminders?.Count(r => !r.IsCompleted) ?? 0} / 总数 {reminders?.Count ?? 0}",
             $"今日专注: {FocusService?.GetTodayTotalMinutes() ?? 0} 分钟 ({FocusService?.GetTodaySessionCount() ?? 0} 轮)",
-            $"指路索引: {WayfinderService?.Status.TotalIndexedEntries ?? 0} 条 | 索引源 {WayfinderService?.GetRegisteredSources().Count ?? 0} 个"
+            $"指路索引: {WayfinderService?.Status.TotalIndexedEntries ?? 0} 条 | 索引源 {WayfinderService?.GetRegisteredSources().Count ?? 0} 个",
+            $"桌面卡片: 显示中 {DesktopCardService?.GetAll().Count(c => c.IsVisible) ?? 0} / 总数 {DesktopCardService?.GetAll().Count ?? 0}"
         });
     }
 

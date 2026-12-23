@@ -1,12 +1,12 @@
 {
   "id": "compassdesk.plugin.quickguide",
   "name": "系统快捷指路示例插件",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "CompassDesk Team",
   "description": "示范用户插件如何在第 3 阶段被加载、通过模块化内核动态发现服务（Wayfinder/Reminders）、支持模块停用安全降级并接入 Serilog 日志排查。",
   "tier": "UserPlugin",
   "loadPriority": 100,
   "entryAssembly": "CompassDesk.Plugin.QuickGuide.dll",
   "entryType": "CompassDesk.Plugin.QuickGuide.QuickGuidePlugin",
-  "minHostVersion": "α1.0"
+  "minHostVersion": "α1.1"
 }

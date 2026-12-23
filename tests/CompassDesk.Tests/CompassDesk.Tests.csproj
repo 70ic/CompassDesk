@@ -20,6 +20,7 @@
     <ProjectReference Include="..\..\src\Modules\CompassDesk.Module.Reminders\CompassDesk.Module.Reminders.csproj" />
     <ProjectReference Include="..\..\src\Modules\CompassDesk.Module.Focus\CompassDesk.Module.Focus.csproj" />
     <ProjectReference Include="..\..\src\Modules\CompassDesk.Module.Wayfinder\CompassDesk.Module.Wayfinder.csproj" />
+    <ProjectReference Include="..\..\src\Modules\CompassDesk.Module.DesktopCards\CompassDesk.Module.DesktopCards.csproj" />
     <ProjectReference Include="..\..\plugins\CompassDesk.Plugin.QuickGuide\CompassDesk.Plugin.QuickGuide.csproj">
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <Private>false</Private>

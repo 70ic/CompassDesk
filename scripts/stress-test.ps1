@@ -160,7 +160,7 @@ if ([string]::IsNullOrWhiteSpace($OutputDir)) {
 }
 $OutputDir = [IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDir))
 $exePath = Join-Path $OutputDir "CompassDesk.App.exe"
-$expectedTitle = "CompassDesk " + [char]0x03B1 + "1.0"
+$expectedTitle = "CompassDesk " + [char]0x03B1 + "1.1"
 
 $results = New-Object 'System.Collections.Generic.List[object]'
 $allPassed = $true

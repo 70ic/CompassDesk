@@ -7,10 +7,14 @@ namespace CompassDesk.Module.Reminders;
 
 public sealed class RemindersModule : IWorkspaceModule
 {
+    public const string DesktopCardId = "card.reminders";
+
     private ReminderService? _service;
     private IWayfinderRegistry? _wayfinderRegistry;
+    private IDesktopCardRegistry? _desktopCardRegistry;
     private ILocalizationService? _localization;
     private IDisposable? _configSub;
+    private IDisposable? _desktopCardContentSub;
     private volatile int _pollIntervalSeconds = 5;
 
     public ModuleDescriptor Descriptor { get; } = new()
@@ -24,7 +28,7 @@ public sealed class RemindersModule : IWorkspaceModule
         DefaultOrder = 1,
         IsCoreModule = false,
         Dependencies = Array.Empty<string>(),
-        OptionalDependencies = new[] { "module.focus", "module.wayfinder" },
+        OptionalDependencies = new[] { "module.focus", "module.wayfinder", "module.desktopcards" },
         ProvidedCapabilities = new[] { "IReminderService", "IWayfinderSource", "ReminderScheduler" }
     };
 
@@ -72,6 +76,26 @@ public sealed class RemindersModule : IWorkspaceModule
 
         _service.StartScheduler();
 
+        if (context.Services.TryGetService<IDesktopCardRegistry>(out var cardRegistry) && cardRegistry is not null)
+        {
+            _desktopCardRegistry = cardRegistry;
+            _desktopCardRegistry.RegisterProvider(new DesktopCardProviderRegistration
+            {
+                CardId = DesktopCardId,
+                OwnerId = Descriptor.ModuleId,
+                GetTitle = () => T("desktopcards.default.reminders", "日常提醒"),
+                IconGlyph = "\uE823",
+                TargetModuleId = Descriptor.ModuleId,
+                DefaultWidth = 300,
+                DefaultHeight = 280,
+                DisplayOrder = 10,
+                BuildSnapshot = BuildDesktopCardSnapshot
+            });
+            _desktopCardContentSub?.Dispose();
+            _desktopCardContentSub = context.EventBus.Subscribe<RemindersChangedEvent>(_ =>
+                _desktopCardRegistry?.NotifyProviderUpdated(DesktopCardId));
+        }
+
         if (context.Services.TryGetService<IWayfinderService>(out var wayfinder) && wayfinder is not null)
         {
             await wayfinder.RefreshSnapshotFromSourcesAsync(ct).ConfigureAwait(false);
@@ -85,6 +109,10 @@ public sealed class RemindersModule : IWorkspaceModule
             return;
         }
 
+        _desktopCardContentSub?.Dispose();
+        _desktopCardContentSub = null;
+        (_desktopCardRegistry ?? context.Services.GetService<IDesktopCardRegistry>())?.UnregisterProvider(DesktopCardId);
+
         _service.StopScheduler();
         (_wayfinderRegistry ?? context.Services.GetService<IWayfinderRegistry>())?.UnregisterSource(_service.SourceId);
 
@@ -96,10 +124,69 @@ public sealed class RemindersModule : IWorkspaceModule
 
     public Task ShutdownAsync(IModuleContext context, CancellationToken ct = default)
     {
+        _desktopCardContentSub?.Dispose();
+        _desktopCardContentSub = null;
         _configSub?.Dispose();
         _configSub = null;
         _service?.Dispose();
         return Task.CompletedTask;
+    }
+
+    private DesktopCardContentSnapshot BuildDesktopCardSnapshot()
+    {
+        var service = _service;
+        if (service is null)
+        {
+            return new DesktopCardContentSnapshot
+            {
+                Summary = T("desktopcards.card.moduleStopped", "关联模块未运行"),
+                EmptyText = T("empty.reminders", "暂无提醒"),
+                FooterLinkText = T("desktopcards.card.openReminders", "打开提醒 →")
+            };
+        }
+
+        var pending = service.GetAll().Where(r => !r.IsCompleted).ToList();
+        var completeLabel = T("common.complete", "完成");
+        var snoozeLabel = T("common.snooze10m", "延后 10m");
+
+        var rows = pending.Take(12).Select(item => new DesktopCardRow
+        {
+            Title = item.Title,
+            Subtitle = (item.SnoozedUntil ?? item.DueAt).ToString("MM-dd HH:mm"),
+            Actions = new[]
+            {
+                new DesktopCardRowAction
+                {
+                    Label = completeLabel,
+                    IsPrimary = true,
+                    ExecuteAsync = ct => service.ToggleCompleteAsync(item.Id, ct)
+                },
+                new DesktopCardRowAction
+                {
+                    Label = snoozeLabel,
+                    IsPrimary = false,
+                    ExecuteAsync = ct => service.SnoozeAsync(item.Id, TimeSpan.FromMinutes(10), ct)
+                }
+            }
+        }).ToList();
+
+        return new DesktopCardContentSnapshot
+        {
+            Summary = F("desktopcards.preview.reminders", "待办提醒 {0} 条", pending.Count),
+            EmptyText = T("empty.reminders", "暂无提醒"),
+            FooterLinkText = T("desktopcards.card.openReminders", "打开提醒 →"),
+            Rows = rows
+        };
+    }
+
+    private string T(string key, string fallback) =>
+        _localization is not null && _localization.TryGet(key, out var val) ? val : fallback;
+
+    private string F(string key, string fallback, params object[] args)
+    {
+        var tpl = T(key, fallback);
+        try { return string.Format(tpl, args); }
+        catch (FormatException) { return fallback; }
     }
 
     public Task<ModuleHealthReport> CheckHealthAsync(CancellationToken ct = default)

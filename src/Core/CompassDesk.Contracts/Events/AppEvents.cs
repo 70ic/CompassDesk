@@ -29,3 +29,11 @@ public sealed record ModuleStateChangedEvent(
 public sealed record ModulesOrderChangedEvent() : IAppEvent;
 
 public sealed record LanguageChangedEvent(string LanguageCode) : IAppEvent;
+
+public sealed record DesktopCardsChangedEvent(string? ChangedCardId = null) : IAppEvent;
+
+public sealed record DesktopCardProvidersChangedEvent(string? CardId = null) : IAppEvent;
+
+public sealed record DesktopCardProviderContentChangedEvent(string CardId) : IAppEvent;
+
+public sealed record DesktopCardOpacityPreviewEvent(string CardId, double Opacity) : IAppEvent;

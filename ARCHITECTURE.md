@@ -1,9 +1,9 @@
-# CompassDesk α1.0 架构
+# CompassDesk α1.1 架构
 
 ```mermaid
 flowchart TD
     S1["Stage 1: CompassDesk.App / Core / Diagnostics"]
-    S2["Stage 2: plugins/ (BuiltInModule: Wayfinder, Reminders, Focus)"]
+    S2["Stage 2: plugins/ (BuiltInModule: Wayfinder, Reminders, Focus, DesktopCards)"]
     S3["Stage 3: plugins/ (UserModule, UserPlugin)"]
     S1 --> S2 --> S3
 ```

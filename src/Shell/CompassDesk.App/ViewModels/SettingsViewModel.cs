@@ -117,6 +117,22 @@ public sealed class SettingsViewModel : ObservableObject
         }
     }
 
+    public void ToggleTheme()
+    {
+        var next = _selectedTheme == AppThemeMode.Dark ? AppThemeMode.Light : AppThemeMode.Dark;
+        var opt = ThemeOptions.FirstOrDefault(o => o.Value == next);
+        if (opt is not null)
+        {
+            SelectedThemeOption = opt;
+            return;
+        }
+
+        _selectedTheme = next;
+        ThemeManager.ApplyTheme(next, AccentHex);
+        SaveConfigFireAndForget(cfg => cfg.Theme = next, "主题");
+        StatusMessage = Loc.F("settings.msg.themeChanged", Loc.Enum("theme", next));
+    }
+
     public LocalizedOption<string>? SelectedDefaultModuleOption
     {
         get => _selectedDefaultModuleOption;

@@ -3,8 +3,11 @@ using System.Windows;
 using CompassDesk.App.Bootstrap;
 using CompassDesk.App.Localization;
 using CompassDesk.App.Mvvm;
+using CompassDesk.App.Services;
 using CompassDesk.App.Themes;
 using CompassDesk.App.ViewModels;
+using CompassDesk.App.Windows;
+using CompassDesk.Contracts.Events;
 using CompassDesk.Contracts.Models;
 
 namespace CompassDesk.App;
@@ -13,6 +16,13 @@ public partial class App : Application
 {
     private WorkspaceHost? _host;
     private MainViewModel? _mainViewModel;
+    private MainWindow? _mainWindow;
+    private DesktopCardWindowManager? _cardWindowManager;
+    private SystemTrayService? _trayService;
+    private TrayMenuWindow? _activeTrayMenu;
+    private IDisposable? _languageSub;
+    private IDisposable? _cardsTraySub;
+    private bool _isExplicitExit;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -28,7 +38,7 @@ public partial class App : Application
             {
                 MessageBox.Show(
                     Loc.F("common.unhandledException", args.Exception.Message),
-                    Loc.F("common.errorTitle", "CompassDesk α1.0"),
+                    Loc.F("common.errorTitle", "CompassDesk α1.1"),
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
             }
@@ -62,15 +72,43 @@ public partial class App : Application
 
             _mainViewModel = new MainViewModel(_host, Dispatcher);
             var window = new MainWindow { DataContext = _mainViewModel };
+            _mainWindow = window;
             MainWindow = window;
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+            _cardWindowManager = new DesktopCardWindowManager(_host, Dispatcher, moduleId =>
+            {
+                RestoreMainWindow();
+                _mainViewModel?.NavigateToModule(moduleId);
+            });
+            _cardWindowManager.SyncAllWindows();
+
+            _trayService = new SystemTrayService(_host.Diagnostics.CreateZoneLogger("Tray"), Loc.T("tray.tooltip"));
+            _trayService.OpenMainWindowRequested += () => Dispatcher.InvokeAsync(RestoreMainWindow);
+            _trayService.ContextMenuRequested += (x, y) => Dispatcher.InvokeAsync(() => ShowTrayMenu(x, y));
+            _languageSub = _host.EventBus.Subscribe<LanguageChangedEvent>(_ =>
+                Dispatcher.InvokeAsync(() => _trayService?.UpdateTooltip(Loc.T("tray.tooltip"))));
+            _cardsTraySub = _host.EventBus.Subscribe<DesktopCardsChangedEvent>(_ =>
+                Dispatcher.InvokeAsync(SyncTrayIconVisibility));
+
+            SyncTrayIconVisibility();
+
+            window.Closing += (_, args) =>
+            {
+                if (!_isExplicitExit && _cardWindowManager is { HasVisibleCards: true })
+                {
+                    args.Cancel = true;
+                    window.Hide();
+                    _trayService?.Show();
+                    _host?.HostLogger.Information("主窗口已收起到系统托盘，桌面卡片继续显示。");
+                }
+            };
+
             window.Closed += async (_, _) =>
             {
                 try
                 {
-                    _mainViewModel.Dispose();
-                    _mainViewModel = null;
-                    await _host.DisposeAsync();
+                    await CleanupAsync();
                 }
                 finally
                 {
@@ -89,8 +127,141 @@ public partial class App : Application
                 return;
             }
 
-            MessageBox.Show(Loc.F("common.startupFailed", ex.Message), "CompassDesk α1.0", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(Loc.F("common.startupFailed", ex.Message), "CompassDesk α1.1", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
+        }
+    }
+
+    private void RestoreMainWindow()
+    {
+        if (_mainWindow is null) return;
+        if (!_mainWindow.IsVisible)
+        {
+            _mainWindow.Show();
+        }
+        if (_mainWindow.WindowState == WindowState.Minimized)
+        {
+            _mainWindow.WindowState = WindowState.Normal;
+        }
+        _mainWindow.Activate();
+    }
+
+    private void OpenModuleInMainWindow(string moduleId)
+    {
+        RestoreMainWindow();
+        _mainViewModel?.NavigateToModule(moduleId);
+    }
+
+    private void SyncTrayIconVisibility()
+    {
+        // Show the tray icon whenever desktop cards are visible; never hide it while main window is hidden.
+        if (_cardWindowManager is { HasVisibleCards: true })
+        {
+            _trayService?.Show();
+        }
+    }
+
+    private void ToggleFocusFromTray()
+    {
+        if (_host?.FocusService is not { } focus) return;
+        var snap = focus.CurrentSnapshot;
+        if (snap.Phase == FocusPhase.Paused)
+        {
+            focus.Resume();
+        }
+        else if (snap.Phase == FocusPhase.Idle)
+        {
+            focus.Start();
+        }
+        else
+        {
+            focus.Pause();
+        }
+    }
+
+    private void ShowTrayMenu(int cursorPxX, int cursorPxY)
+    {
+        if (_activeTrayMenu is { } prev)
+        {
+            _activeTrayMenu = null;
+            try { prev.Close(); } catch { /* Ignore */ }
+        }
+
+        var context = new TrayMenuContext
+        {
+            GetFocusSnapshot = () => _host?.FocusService?.CurrentSnapshot,
+            GetVisibleCardCount = () => _cardWindowManager?.VisibleCardCount ?? 0,
+            OpenMainWindow = RestoreMainWindow,
+            OpenModule = OpenModuleInMainWindow,
+            ShowAllCards = () =>
+            {
+                if (_host?.DesktopCardService is { } svc) _ = svc.SetAllVisibleAsync(true);
+            },
+            HideAllCards = () =>
+            {
+                if (_host?.DesktopCardService is { } svc) _ = svc.SetAllVisibleAsync(false);
+            },
+            ToggleFocus = ToggleFocusFromTray,
+            ToggleTheme = () => _mainViewModel?.SettingsVm.ToggleTheme(),
+            TrimMemoryAsync = () => _mainViewModel is not null
+                ? _mainViewModel.TrimMemorySafelyFromTrayAsync()
+                : Task.FromResult<MemoryCleanupResult?>(null),
+            ExitApplication = ExitApplication
+        };
+
+        var menu = new TrayMenuWindow(context);
+        _activeTrayMenu = menu;
+        menu.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_activeTrayMenu, menu))
+            {
+                _activeTrayMenu = null;
+            }
+        };
+        menu.ShowAtCursor(cursorPxX, cursorPxY);
+    }
+
+    private async void ExitApplication()
+    {
+        _isExplicitExit = true;
+        if (_mainWindow is not null && _mainWindow.IsVisible)
+        {
+            _mainWindow.Close();
+            return;
+        }
+        try
+        {
+            await CleanupAsync();
+        }
+        finally
+        {
+            Shutdown();
+        }
+    }
+
+    private async Task CleanupAsync()
+    {
+        _languageSub?.Dispose();
+        _languageSub = null;
+        _cardsTraySub?.Dispose();
+        _cardsTraySub = null;
+        if (_activeTrayMenu is { } menu)
+        {
+            _activeTrayMenu = null;
+            try { menu.Close(); } catch { /* Ignore */ }
+        }
+        _cardWindowManager?.CloseAllForShutdown();
+        _cardWindowManager?.Dispose();
+        _cardWindowManager = null;
+        _trayService?.Dispose();
+        _trayService = null;
+        _mainViewModel?.Dispose();
+        _mainViewModel = null;
+        if (_host is not null)
+        {
+            var host = _host;
+            _host = null;
+            await host.DisposeAsync();
         }
     }
 
@@ -110,7 +281,7 @@ public partial class App : Application
                           Directory.GetFiles(host.LogDirectory, "compassdesk-*.clef").Length > 0;
         var rootLeaksModule = File.Exists(Path.Combine(host.BaseDirectory, "CompassDesk.Module.Reminders.dll"));
 
-        if (allModules.Count < 8 || runningModules < 8 || unhealthyCount > 0 || builtInLoaded < 3 || userLoaded < 1 || !hasLogFiles || rootLeaksModule)
+        if (allModules.Count < 9 || runningModules < 9 || unhealthyCount > 0 || builtInLoaded < 4 || userLoaded < 1 || !hasLogFiles || rootLeaksModule)
         {
             host.HostLogger.Error(
                 "自检失败: modules={Running}/{Total} unhealthy={Unhealthy} builtIn={BuiltIn} user={User} hasLogs={HasLogs} rootLeaksModule={Leaks}",
@@ -122,7 +293,7 @@ public partial class App : Application
         }
 
         host.HostLogger.Information(
-            "自检通过 (--smoke-test): CompassDesk α1.0 三阶段加载验证成功（本体 5 核心模块 + Stage 2 本体模块 {BuiltIn} + Stage 3 用户扩展 {User}，健康检查全绿，根目录无模块 DLL 泄露）。",
+            "自检通过 (--smoke-test): CompassDesk α1.1 三阶段加载验证成功（本体 5 核心模块 + Stage 2 本体模块 {BuiltIn} + Stage 3 用户扩展 {User}，健康检查全绿，根目录无模块 DLL 泄露）。",
             builtInLoaded, userLoaded);
         await host.DisposeAsync();
         _host = null;
@@ -143,11 +314,7 @@ public partial class App : Application
 
     protected override async void OnExit(ExitEventArgs e)
     {
-        _mainViewModel?.Dispose();
-        if (_host is not null)
-        {
-            await _host.DisposeAsync();
-        }
+        await CleanupAsync();
         base.OnExit(e);
     }
 }

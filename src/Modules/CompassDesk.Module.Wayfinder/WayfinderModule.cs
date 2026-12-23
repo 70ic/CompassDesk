@@ -7,10 +7,14 @@ namespace CompassDesk.Module.Wayfinder;
 
 public sealed class WayfinderModule : IWorkspaceModule
 {
+    public const string DesktopCardId = "card.wayfinder";
+
     private WayfinderService? _service;
+    private IDesktopCardRegistry? _desktopCardRegistry;
     private ILocalizationService? _localization;
     private IDisposable? _remindersSubscription;
     private IDisposable? _focusSubscription;
+    private IDisposable? _desktopCardContentSub;
     private int _lastPhase;
 
     public ModuleDescriptor Descriptor { get; } = new()
@@ -24,7 +28,7 @@ public sealed class WayfinderModule : IWorkspaceModule
         DefaultOrder = 3,
         IsCoreModule = false,
         Dependencies = Array.Empty<string>(),
-        OptionalDependencies = Array.Empty<string>(),
+        OptionalDependencies = new[] { "module.desktopcards" },
         ProvidedCapabilities = new[] { "IWayfinderService", "IWayfinderRegistry", "LocalFileIndexer", "StartMenuIndexer" }
     };
 
@@ -75,12 +79,35 @@ public sealed class WayfinderModule : IWorkspaceModule
                 if (Interlocked.Exchange(ref _lastPhase, nextPhase) == nextPhase) return;
                 _service.RequestSourceRefresh("module.focus");
             });
+            if (context.Services.TryGetService<IDesktopCardRegistry>(out var cardRegistry) && cardRegistry is not null)
+            {
+                _desktopCardRegistry = cardRegistry;
+                _desktopCardRegistry.RegisterProvider(new DesktopCardProviderRegistration
+                {
+                    CardId = DesktopCardId,
+                    OwnerId = Descriptor.ModuleId,
+                    GetTitle = () => T("desktopcards.default.wayfinder", "常用路标"),
+                    IconGlyph = "\uE721",
+                    TargetModuleId = Descriptor.ModuleId,
+                    DefaultWidth = 300,
+                    DefaultHeight = 280,
+                    DisplayOrder = 20,
+                    BuildSnapshot = BuildDesktopCardSnapshot
+                });
+                _desktopCardContentSub?.Dispose();
+                _desktopCardContentSub = context.EventBus.Subscribe<WayfinderIndexUpdatedEvent>(_ =>
+                    _desktopCardRegistry?.NotifyProviderUpdated(DesktopCardId));
+            }
+
             await _service.RefreshSnapshotFromSourcesAsync(ct).ConfigureAwait(false);
         }
     }
 
     public Task StopAsync(IModuleContext context, CancellationToken ct = default)
     {
+        _desktopCardContentSub?.Dispose();
+        _desktopCardContentSub = null;
+        (_desktopCardRegistry ?? context.Services.GetService<IDesktopCardRegistry>())?.UnregisterProvider(DesktopCardId);
         _remindersSubscription?.Dispose();
         _remindersSubscription = null;
         _focusSubscription?.Dispose();
@@ -89,6 +116,77 @@ public sealed class WayfinderModule : IWorkspaceModule
     }
 
     public Task ShutdownAsync(IModuleContext context, CancellationToken ct = default) => StopAsync(context, ct);
+
+    private DesktopCardContentSnapshot BuildDesktopCardSnapshot()
+    {
+        var service = _service;
+        if (service is null)
+        {
+            return new DesktopCardContentSnapshot
+            {
+                Summary = T("desktopcards.card.moduleStopped", "关联模块未运行"),
+                EmptyText = T("empty.waypoints", "暂无常用路标"),
+                FooterLinkText = T("desktopcards.card.openWayfinder", "打开指路 →")
+            };
+        }
+
+        var waypoints = service.GetCustomWaypoints();
+        var openLabel = T("common.open", "打开");
+        var revealLabel = T("common.reveal", "定位");
+
+        var rows = waypoints.Take(16).Select(wp =>
+        {
+            var entry = new WayfinderEntry
+            {
+                Title = wp.Title,
+                TargetPath = wp.TargetPath,
+                Kind = WayfinderEntryKind.Waypoint,
+                SourceId = "builtin.waypoints"
+            };
+            return new DesktopCardRow
+            {
+                Title = wp.Title,
+                Subtitle = wp.TargetPath,
+                Actions = new[]
+                {
+                    new DesktopCardRowAction
+                    {
+                        Label = openLabel,
+                        IsPrimary = true,
+                        ExecuteAsync = ct => service.OpenEntryAsync(entry, ct)
+                    },
+                    new DesktopCardRowAction
+                    {
+                        Label = revealLabel,
+                        IsPrimary = false,
+                        ExecuteAsync = _ =>
+                        {
+                            service.RevealInExplorer(entry);
+                            return Task.CompletedTask;
+                        }
+                    }
+                }
+            };
+        }).ToList();
+
+        return new DesktopCardContentSnapshot
+        {
+            Summary = F("desktopcards.preview.wayfinder", "常用路标 {0} 个", waypoints.Count),
+            EmptyText = T("empty.waypoints", "暂无常用路标"),
+            FooterLinkText = T("desktopcards.card.openWayfinder", "打开指路 →"),
+            Rows = rows
+        };
+    }
+
+    private string T(string key, string fallback) =>
+        _localization is not null && _localization.TryGet(key, out var val) ? val : fallback;
+
+    private string F(string key, string fallback, params object[] args)
+    {
+        var tpl = T(key, fallback);
+        try { return string.Format(tpl, args); }
+        catch (FormatException) { return fallback; }
+    }
 
     public Task<ModuleHealthReport> CheckHealthAsync(CancellationToken ct = default)
     {

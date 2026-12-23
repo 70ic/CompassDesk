@@ -162,6 +162,9 @@
     <DataTemplate DataType="{x:Type vm:WayfinderViewModel}">
       <views:WayfinderView />
     </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:DesktopCardsViewModel}">
+      <views:DesktopCardsView />
+    </DataTemplate>
     <DataTemplate DataType="{x:Type vm:PluginsZoneViewModel}">
       <views:PluginsZoneView />
     </DataTemplate>

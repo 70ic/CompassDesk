@@ -106,9 +106,11 @@ public interface IPluginContext
     IModuleManager Modules { get; }
     IEventBus EventBus { get; }
     IWayfinderRegistry? WayfinderRegistry { get; }
+    IDesktopCardRegistry? DesktopCardRegistry { get; }
     IZoneContributionRegistry ZoneContributions { get; }
     IReminderService? Reminders { get; }
     IFocusService? Focus { get; }
+    IDesktopCardService? DesktopCards { get; }
     string PluginDataDirectory { get; }
     string HostVersion { get; }
 }
@@ -232,4 +234,37 @@ public interface ILocalizationService
     string Get(string key);
     bool TryGet(string key, out string value);
     string Format(string key, params object[] args);
+}
+
+public interface IDesktopCardRegistry
+{
+    void RegisterProvider(DesktopCardProviderRegistration registration);
+    void UnregisterProvider(string cardId);
+    void UnregisterByOwner(string ownerId);
+    void NotifyProviderUpdated(string cardId);
+    IReadOnlyList<DesktopCardProviderRegistration> GetProviders();
+    DesktopCardProviderRegistration? GetProvider(string cardId);
+}
+
+public interface IDesktopCardService
+{
+    bool HasVisibleCards { get; }
+    IReadOnlyList<DesktopCardItem> GetAll();
+    DesktopCardItem? GetById(string id);
+    IReadOnlyList<DesktopCardProviderRegistration> GetRegisteredProviders();
+    DesktopCardProviderRegistration? GetProvider(string cardId);
+    void RegisterProvider(DesktopCardProviderRegistration registration);
+    void UnregisterProvider(string cardId);
+    void NotifyProviderUpdated(string cardId);
+    Task<DesktopCardItem> AddNoteCardAsync(string? title = null, string? content = null, CancellationToken ct = default);
+    Task<bool> UpdateCardAsync(DesktopCardItem card, CancellationToken ct = default);
+    Task<bool> RenameCardAsync(string id, string newTitle, CancellationToken ct = default);
+    Task<bool> UpdateContentAsync(string id, string content, CancellationToken ct = default);
+    Task<bool> SetVisibilityAsync(string id, bool isVisible, CancellationToken ct = default);
+    Task<bool> SetTopmostAsync(string id, bool isTopmost, CancellationToken ct = default);
+    Task<bool> SetLockedAsync(string id, bool isLocked, CancellationToken ct = default);
+    Task<bool> SetGlassOpacityAsync(string id, double opacity, CancellationToken ct = default);
+    Task<bool> UpdateBoundsAsync(string id, double? left, double? top, double width, double height, CancellationToken ct = default);
+    Task<bool> SetAllVisibleAsync(bool isVisible, CancellationToken ct = default);
+    Task<bool> DeleteCardAsync(string id, CancellationToken ct = default);
 }

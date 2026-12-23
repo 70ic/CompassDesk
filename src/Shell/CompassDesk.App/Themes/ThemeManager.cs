@@ -15,6 +15,9 @@ public static class ThemeManager
     private static readonly Stopwatch _animStopwatch = new();
     private static bool _isAnimating;
 
+    public static AppThemeMode CurrentMode { get; private set; } = AppThemeMode.Dark;
+    public static event Action<AppThemeMode>? ThemeChanged;
+
     public static void ApplyTheme(AppThemeMode mode, string? accentHex = null, bool animate = true)
     {
         var app = Application.Current;
@@ -22,6 +25,9 @@ public static class ThemeManager
         {
             return;
         }
+
+        CurrentMode = mode;
+        ThemeChanged?.Invoke(mode);
 
         var dictUri = mode == AppThemeMode.Light
             ? new Uri("Themes/LightTheme.xaml", UriKind.Relative)

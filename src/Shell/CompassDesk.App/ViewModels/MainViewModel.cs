@@ -51,6 +51,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public RemindersViewModel RemindersVm { get; }
     public FocusViewModel FocusVm { get; }
     public WayfinderViewModel WayfinderVm { get; }
+    public DesktopCardsViewModel DesktopCardsVm { get; }
     public PluginsZoneViewModel PluginsVm { get; }
     public ModulesViewModel ModulesVm { get; }
     public DiagnosticsViewModel DiagnosticsVm { get; }
@@ -109,6 +110,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         RemindersVm = new RemindersViewModel(host);
         FocusVm = new FocusViewModel(host);
         WayfinderVm = new WayfinderViewModel(host);
+        DesktopCardsVm = new DesktopCardsViewModel(host, NavigateToModule);
         PluginsVm = new PluginsZoneViewModel(host);
         ModulesVm = new ModulesViewModel(host);
         DiagnosticsVm = new DiagnosticsViewModel(host);
@@ -170,35 +172,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         CleanMemoryCommand = new AsyncRelayCommand(async () =>
         {
-            if (_isCleaningMemory)
-            {
-                return;
-            }
-
-            _isCleaningMemory = true;
-            MemoryMonitorText = Loc.T("sysmon.memCleaning");
-            try
-            {
-                var result = await _systemMonitor.TrimMemorySafelyAsync();
-                _memoryFeedbackUntil = DateTimeOffset.UtcNow.AddSeconds(3);
-                MemoryMonitorText = result.FreedMb >= 1.0
-                    ? Loc.F("sysmon.memFreed", result.Snapshot.MemoryPercent, (int)Math.Round(result.FreedMb))
-                    : Loc.F("sysmon.memTrimmed", result.Snapshot.MemoryPercent);
-                CpuMonitorText = Loc.F("sysmon.cpu", (int)Math.Round(result.Snapshot.CpuPercent));
-                GpuMonitorText = result.Snapshot.GpuPercent.HasValue
-                    ? Loc.F("sysmon.gpu", (int)Math.Round(result.Snapshot.GpuPercent.Value))
-                    : Loc.T("sysmon.gpuUnavailable");
-            }
-            catch (Exception ex)
-            {
-                _host.HostLogger.Warning(ex, "安全清理内存失败。");
-                _memoryFeedbackUntil = DateTimeOffset.MinValue;
-                ApplySystemMetrics(_systemMonitor.Latest);
-            }
-            finally
-            {
-                _isCleaningMemory = false;
-            }
+            await TrimMemorySafelyFromTrayAsync();
         });
 
         WireEvents();
@@ -217,10 +191,46 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _viewRegistry.Register("module.reminders", () => RemindersVm, _ => RemindersVm.Refresh());
         _viewRegistry.Register("module.focus", () => FocusVm, _ => FocusVm.Activate());
         _viewRegistry.Register("module.wayfinder", () => WayfinderVm, _ => WayfinderVm.Activate());
+        _viewRegistry.Register("module.desktopcards", () => DesktopCardsVm, _ => DesktopCardsVm.Refresh());
         _viewRegistry.Register("module.plugins", () => PluginsVm, _ => PluginsVm.Refresh());
         _viewRegistry.Register("module.modules", () => ModulesVm, _ => ModulesVm.Refresh());
         _viewRegistry.Register("module.diagnostics", () => DiagnosticsVm, _ => DiagnosticsVm.RefreshLogs());
         _viewRegistry.Register("module.settings", () => SettingsVm, _ => { SettingsVm.RefreshZones(); SettingsVm.RefreshPlugins(); });
+    }
+
+    public async Task<MemoryCleanupResult?> TrimMemorySafelyFromTrayAsync()
+    {
+        if (_isCleaningMemory)
+        {
+            return null;
+        }
+
+        _isCleaningMemory = true;
+        MemoryMonitorText = Loc.T("sysmon.memCleaning");
+        try
+        {
+            var result = await _systemMonitor.TrimMemorySafelyAsync();
+            _memoryFeedbackUntil = DateTimeOffset.UtcNow.AddSeconds(3);
+            MemoryMonitorText = result.FreedMb >= 1.0
+                ? Loc.F("sysmon.memFreed", result.Snapshot.MemoryPercent, (int)Math.Round(result.FreedMb))
+                : Loc.F("sysmon.memTrimmed", result.Snapshot.MemoryPercent);
+            CpuMonitorText = Loc.F("sysmon.cpu", (int)Math.Round(result.Snapshot.CpuPercent));
+            GpuMonitorText = result.Snapshot.GpuPercent.HasValue
+                ? Loc.F("sysmon.gpu", (int)Math.Round(result.Snapshot.GpuPercent.Value))
+                : Loc.T("sysmon.gpuUnavailable");
+            return result;
+        }
+        catch (Exception ex)
+        {
+            _host.HostLogger.Warning(ex, "安全清理内存失败。");
+            _memoryFeedbackUntil = DateTimeOffset.MinValue;
+            ApplySystemMetrics(_systemMonitor.Latest);
+            return null;
+        }
+        finally
+        {
+            _isCleaningMemory = false;
+        }
     }
 
     private void DismissAlert()
@@ -267,6 +277,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             if (CurrentZoneViewModel == RemindersVm) RemindersVm.Refresh();
             if (CurrentZoneViewModel == FocusVm) FocusVm.RefreshReminders();
             if (CurrentZoneViewModel == OverviewVm) OverviewVm.RefreshReminders();
+            if (CurrentZoneViewModel == DesktopCardsVm) DesktopCardsVm.Refresh();
         })));
 
         _host.AlertQueued += OnAlertQueued;
@@ -300,7 +311,17 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             {
                 if (CurrentZoneViewModel == WayfinderVm) WayfinderVm.ExecuteSearch();
                 if (CurrentZoneViewModel == OverviewVm) OverviewVm.RefreshWayfinder();
+                if (CurrentZoneViewModel == DesktopCardsVm) DesktopCardsVm.Refresh();
             }
+        })));
+
+        _subscriptions.Add(_host.EventBus.Subscribe<DesktopCardsChangedEvent>(_ => OnUi(() =>
+        {
+            if (CurrentZoneViewModel == DesktopCardsVm) DesktopCardsVm.Refresh();
+        })));
+        _subscriptions.Add(_host.EventBus.Subscribe<DesktopCardProviderContentChangedEvent>(_ => OnUi(() =>
+        {
+            if (CurrentZoneViewModel == DesktopCardsVm) DesktopCardsVm.Refresh();
         })));
 
         _subscriptions.Add(_host.EventBus.Subscribe<PluginsReloadedEvent>(_ => OnUi(() =>
@@ -359,6 +380,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (IsWayfinderModuleRunning && _host.WayfinderService is { } wayfinder)
             _ = wayfinder.RefreshSnapshotFromSourcesAsync();
         WayfinderVm.RefreshLanguage();
+        DesktopCardsVm.RefreshLanguage();
         PluginsVm.Refresh();
         ModulesVm.RefreshLanguage();
         DiagnosticsVm.RefreshLanguage();

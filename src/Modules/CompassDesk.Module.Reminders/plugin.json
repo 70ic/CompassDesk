@@ -1,12 +1,12 @@
 {
   "id": "compassdesk.builtin.reminders",
   "name": "日常提醒模块（本体模块）",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "CompassDesk Core Team",
   "description": "随本体发布的官方日常提醒模块，在第 2 阶段从 plugins/ 动态加载。",
   "tier": "BuiltInModule",
   "loadPriority": 20,
   "entryAssembly": "CompassDesk.Module.Reminders.dll",
   "moduleType": "CompassDesk.Module.Reminders.RemindersModule",
-  "minHostVersion": "α1.0"
+  "minHostVersion": "α1.1"
 }

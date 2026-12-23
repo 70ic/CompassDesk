@@ -249,10 +249,11 @@ public sealed class WorkspaceConfigService : IWorkspaceConfigService
         new() { ModuleId = "module.reminders", Enabled = true, Order = 1 },
         new() { ModuleId = "module.focus", Enabled = true, Order = 2 },
         new() { ModuleId = "module.wayfinder", Enabled = true, Order = 3 },
-        new() { ModuleId = "module.plugins", Enabled = true, Order = 4 },
-        new() { ModuleId = "module.modules", Enabled = true, Order = 5 },
-        new() { ModuleId = "module.diagnostics", Enabled = true, Order = 6 },
-        new() { ModuleId = "module.settings", Enabled = true, Order = 7 }
+        new() { ModuleId = "module.desktopcards", Enabled = true, Order = 4 },
+        new() { ModuleId = "module.plugins", Enabled = true, Order = 5 },
+        new() { ModuleId = "module.modules", Enabled = true, Order = 6 },
+        new() { ModuleId = "module.diagnostics", Enabled = true, Order = 7 },
+        new() { ModuleId = "module.settings", Enabled = true, Order = 8 }
     };
 
     private static void EnsureRequiredDefaults(WorkspaceConfig cfg)

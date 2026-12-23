@@ -75,6 +75,8 @@ try {
         "plugins\CompassDesk.Module.Reminders\plugin.json",
         "plugins\CompassDesk.Module.Focus\CompassDesk.Module.Focus.dll",
         "plugins\CompassDesk.Module.Focus\plugin.json",
+        "plugins\CompassDesk.Module.DesktopCards\CompassDesk.Module.DesktopCards.dll",
+        "plugins\CompassDesk.Module.DesktopCards\plugin.json",
         "plugins\QuickGuide\CompassDesk.Plugin.QuickGuide.dll",
         "plugins\QuickGuide\plugin.json"
     )
@@ -137,7 +139,7 @@ try {
         throw
     }
     $totalMB = [math]::Round((($files | Measure-Object Length -Sum).Sum / 1MB), 2)
-    Write-Host "[CompassDesk α1.0] 发布成功: $OutputDir ($($files.Count) 个程序文件, $totalMB MiB)" -ForegroundColor Green
+    Write-Host "[CompassDesk α1.1] 发布成功: $OutputDir ($($files.Count) 个程序文件, $totalMB MiB)" -ForegroundColor Green
 }
 finally {
     if ($keepBackup) {

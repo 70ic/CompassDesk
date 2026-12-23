@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CompassDesk α1.0 — 开发参考</title>
+  <title>CompassDesk α1.1 — 开发参考</title>
   <style>
     :root {
       --bg: #000000;
@@ -335,7 +335,7 @@
   <nav>
     <div class="brand">
       <span class="brand-name">CompassDesk</span>
-      <span class="brand-ver">α1.0</span>
+      <span class="brand-ver">α1.1</span>
     </div>
     <input class="search" type="search" placeholder="筛选…" oninput="filterDocs(this.value)" />
     <div class="toc" id="toc">
@@ -343,6 +343,7 @@
       <a href="#manifest">目录与 plugin.json</a>
       <a href="#plugin">插件开发 (IPlugin)</a>
       <a href="#module">模块开发 (IWorkspaceModule)</a>
+      <a href="#desktopcards">桌面卡片 API</a>
       <a href="#services">内置服务</a>
       <a href="#events">事件</a>
       <a href="#i18n">多语言 (translate/)</a>
@@ -420,13 +421,13 @@
         <tbody>
           <tr><td><code>id</code></td><td>string</td><td>是</td><td>全局唯一 ID，建议反向域名</td></tr>
           <tr><td><code>name</code></td><td>string</td><td>是</td><td>显示名称</td></tr>
-          <tr><td><code>version</code></td><td>string</td><td>是</td><td>版本号，如 <code>"1.0.0"</code></td></tr>
+          <tr><td><code>version</code></td><td>string</td><td>是</td><td>版本号，如 <code>"1.1.0"</code></td></tr>
           <tr><td><code>entryAssembly</code></td><td>string</td><td>是</td><td>入口 DLL 文件名</td></tr>
           <tr><td><code>tier</code></td><td>enum</td><td>否</td><td><code>UserPlugin</code>（默认）/ <code>UserModule</code> / <code>BuiltInModule</code></td></tr>
           <tr><td><code>loadPriority</code></td><td>int</td><td>否</td><td>同层排序，越小越先加载，默认 <code>100</code></td></tr>
           <tr><td><code>entryType</code></td><td>string</td><td>否</td><td><code>IPlugin</code> 实现类全名（留空自动扫描）</td></tr>
           <tr><td><code>moduleType</code></td><td>string</td><td>否</td><td><code>IWorkspaceModule</code> 实现类全名</td></tr>
-          <tr><td><code>minHostVersion</code></td><td>string</td><td>否</td><td>最低宿主版本，如 <code>"α1.0"</code></td></tr>
+          <tr><td><code>minHostVersion</code></td><td>string</td><td>否</td><td>最低宿主版本，如 <code>"α1.1"</code></td></tr>
           <tr><td><code>author</code></td><td>string</td><td>否</td><td>作者名</td></tr>
           <tr><td><code>description</code></td><td>string</td><td>否</td><td>简短描述</td></tr>
         </tbody>
@@ -447,11 +448,13 @@
           <tr><td><code>Modules</code></td><td><code>IModuleManager</code></td><td>检查模块状态：<code>IsModuleRunning("module.reminders")</code></td></tr>
           <tr><td><code>EventBus</code></td><td><code>IEventBus</code></td><td>订阅 / 发布事件</td></tr>
           <tr><td><code>WayfinderRegistry</code></td><td><code>IWayfinderRegistry?</code></td><td>注册自定义指路源（指路模块停用时为 <code>null</code>）</td></tr>
+          <tr><td><code>DesktopCardRegistry</code></td><td><code>IDesktopCardRegistry?</code></td><td>注册插件桌面卡片（由宿主统一托管并在卸载/停用时自动清理）</td></tr>
           <tr><td><code>ZoneContributions</code></td><td><code>IZoneContributionRegistry</code></td><td>注册界面卡片与动作按钮</td></tr>
           <tr><td><code>Reminders</code></td><td><code>IReminderService?</code></td><td>等价于 <code>Services.GetService&lt;IReminderService&gt;()</code></td></tr>
           <tr><td><code>Focus</code></td><td><code>IFocusService?</code></td><td>等价于 <code>Services.GetService&lt;IFocusService&gt;()</code></td></tr>
+          <tr><td><code>DesktopCards</code></td><td><code>IDesktopCardService?</code></td><td>等价于 <code>Services.GetService&lt;IDesktopCardService&gt;()</code></td></tr>
           <tr><td><code>PluginDataDirectory</code></td><td><code>string</code></td><td>专属数据目录 <code>data/plugins/&lt;id&gt;/</code></td></tr>
-          <tr><td><code>HostVersion</code></td><td><code>string</code></td><td>当前宿主版本，如 <code>"α1.0"</code></td></tr>
+          <tr><td><code>HostVersion</code></td><td><code>string</code></td><td>当前宿主版本，如 <code>"α1.1"</code></td></tr>
         </tbody>
       </table>
       <h3>示例</h3>
@@ -468,7 +471,7 @@ public sealed class HelloPlugin : IPlugin
 {
     public string Id =&gt; "com.demo.hello";
     public string Name =&gt; "Hello Plugin";
-    public string Version =&gt; "1.0.0";
+    public string Version =&gt; "1.1.0";
     public string Author =&gt; "You";
     public string Description =&gt; "示例插件";
 
@@ -526,11 +529,11 @@ public sealed class HelloPlugin : IPlugin
         <pre>{
   "id": "com.demo.hello",
   "name": "Hello Plugin",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "tier": "UserPlugin",
   "entryAssembly": "MyHelloPlugin.dll",
   "entryType": "MyHelloPlugin.HelloPlugin",
-  "minHostVersion": "α1.0"
+  "minHostVersion": "α1.1"
 }</pre>
       </div>
     </section>
@@ -553,7 +556,7 @@ public sealed class QuickNoteModule : IWorkspaceModule
     {
         ModuleId = "module.user.note",
         DisplayName = "随手记",
-        Version = "1.0.0",
+        Version = "1.1.0",
         Category = ModuleCategory.Productivity,
         Description = "示例用户模块",
         IconGlyph = "\uE70F",
@@ -601,10 +604,97 @@ public sealed class QuickNoteModule : IWorkspaceModule
       </div>
     </section>
 
+    <section id="desktopcards" class="doc-section">
+      <h2>桌面卡片 API</h2>
+      <p>桌面卡片采用按需注册模式：只有通过宿主提供的 <code>IDesktopCardRegistry</code> 注册的插件或模块（包括官方的 <code>Reminders</code> 与 <code>Wayfinder</code>），才会出现在「桌面卡片 → 插件卡片」列表中并显示勾选复选框。未注册的插件不会占用卡片列表。</p>
+      <p><code>IPlugin</code> 直接使用 <code>context.DesktopCardRegistry</code>（卸载、禁用或重载时自动注销）；<code>IWorkspaceModule</code> 在 <code>StartAsync</code> 中通过 <code>context.Services.GetService&lt;IDesktopCardRegistry&gt;()</code> 注册，并在 <code>StopAsync</code> 中调用 <code>UnregisterProvider(cardId)</code>。用户的显示开关、位置尺寸、不透明度、置顶、锁定及自定义名称会持久化保留，模块重新启用后自动恢复。</p>
+      <h3>DesktopCardProviderRegistration</h3>
+      <table>
+        <thead>
+          <tr><th>字段</th><th>类型</th><th>说明</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>CardId</code></td><td><code>string</code></td><td>全局唯一卡片 ID，如 <code>"card.myplugin.tasks"</code></td></tr>
+          <tr><td><code>OwnerId</code></td><td><code>string</code></td><td>插件或模块 ID（<code>IPlugin</code> 必须与 <code>Id</code> 一致）</td></tr>
+          <tr><td><code>GetTitle</code></td><td><code>Func&lt;string&gt;</code></td><td>返回默认显示标题；用户未重命名时随语言实时更新</td></tr>
+          <tr><td><code>IconGlyph</code></td><td><code>string</code></td><td><code>Segoe MDL2 Assets</code> 图标字符，默认 <code>"\uE80A"</code></td></tr>
+          <tr><td><code>TargetModuleId</code></td><td><code>string?</code></td><td>可选；设置后卡片底部与编辑页会显示跳转按钮</td></tr>
+          <tr><td><code>DefaultWidth / Height</code></td><td><code>double</code></td><td>初始尺寸（最小 <code>220×150</code>），默认 <code>300×280</code></td></tr>
+          <tr><td><code>DisplayOrder</code></td><td><code>int</code></td><td>插件卡片列表排序，越小越靠前，默认 <code>100</code></td></tr>
+          <tr><td><code>BuildSnapshot</code></td><td><code>Func&lt;DesktopCardContentSnapshot&gt;</code></td><td>返回卡片摘要、空态文案、底部链接与条目列表</td></tr>
+        </tbody>
+      </table>
+      <h3>DesktopCardContentSnapshot / DesktopCardRow</h3>
+      <table>
+        <thead>
+          <tr><th>类型</th><th>字段</th><th>说明</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>DesktopCardContentSnapshot</code></td><td><code>Summary, EmptyText, FooterLinkText?, Rows</code></td><td>摘要用于管理页副标题，<code>Rows</code> 渲染到桌面卡片</td></tr>
+          <tr><td><code>DesktopCardRow</code></td><td><code>Title, Subtitle, Actions</code></td><td>单行内容与行内操作按钮列表</td></tr>
+          <tr><td><code>DesktopCardRowAction</code></td><td><code>Label, IsPrimary, ExecuteAsync?</code></td><td><code>IsPrimary = true</code> 使用强调色高亮</td></tr>
+        </tbody>
+      </table>
+      <h3>示例</h3>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">复制</button>
+        <pre>using CompassDesk.Contracts.Abstractions;
+using CompassDesk.Contracts.Models;
+
+private const string CardId = "card.demo.status";
+
+public Task InitializeAsync(IPluginContext context, CancellationToken ct = default)
+{
+    var registry = context.DesktopCardRegistry;
+    if (registry is null) return Task.CompletedTask;
+
+    registry.RegisterProvider(new DesktopCardProviderRegistration
+    {
+        CardId = CardId,
+        OwnerId = Id,
+        GetTitle = () =&gt; "示例状态",
+        IconGlyph = "\uE9D9",
+        DefaultWidth = 300,
+        DefaultHeight = 240,
+        DisplayOrder = 50,
+        BuildSnapshot = () =&gt; new DesktopCardContentSnapshot
+        {
+            Summary = "1 项待处理",
+            EmptyText = "暂无条目",
+            Rows =
+            [
+                new DesktopCardRow
+                {
+                    Title = "检查同步队列",
+                    Subtitle = "刚刚",
+                    Actions =
+                    [
+                        new DesktopCardRowAction
+                        {
+                            Label = "刷新",
+                            IsPrimary = true,
+                            ExecuteAsync = _ =&gt;
+                            {
+                                registry.NotifyProviderUpdated(CardId);
+                                return Task.CompletedTask;
+                            }
+                        }
+                    ]
+                }
+            ]
+        }
+    });
+
+    return Task.CompletedTask;
+}</pre>
+      </div>
+      <div class="note">数据变化时调用 <code>registry.NotifyProviderUpdated(CardId)</code> 即可局部刷新已打开的桌面卡片和管理页摘要。宿主会对 <code>GetTitle</code>、<code>BuildSnapshot</code> 与 <code>ExecuteAsync</code> 做异常隔离。</div>
+    </section>
+
     <section id="services" class="doc-section">
       <h2>内置服务</h2>
       <p>调用跨模块服务前，建议先检查 <code>Modules.IsModuleRunning(id)</code> 并使用 <code>Services.TryGetService&lt;T&gt;(out var svc)</code>。</p>
-      <p>默认已注册：<code>IDiagnosticsService</code>、<code>IEventBus</code>、<code>IWorkspaceConfigService</code>、<code>ILocalizationService</code>、<code>IZoneContributionRegistry</code>、<code>IModuleManager</code>、<code>IPluginHostService</code>、<code>IWayfinderService</code>、<code>IWayfinderRegistry</code>、<code>IReminderService</code>、<code>IFocusService</code>。</p>
+      <p>默认已注册：<code>IDiagnosticsService</code>、<code>IEventBus</code>、<code>IWorkspaceConfigService</code>、<code>ILocalizationService</code>、<code>IZoneContributionRegistry</code>、<code>IDesktopCardRegistry</code>、<code>IModuleManager</code>、<code>IPluginHostService</code>、<code>IWayfinderService</code>、<code>IWayfinderRegistry</code>、<code>IReminderService</code>、<code>IFocusService</code>、<code>IDesktopCardService</code>。</p>
 
       <table>
         <thead>
@@ -630,6 +720,14 @@ public sealed class QuickNoteModule : IWorkspaceModule
           <tr>
             <td><code>IWayfinderService</code><br/><code>module.wayfinder</code></td>
             <td><code>Status</code> · <code>Search(query, kindFilter, limit)</code> · <code>RefreshSnapshotFromSourcesAsync()</code> · <code>RebuildIndexAsync()</code> · <code>OpenEntryAsync(entry)</code> · <code>RevealInExplorer(entry)</code> · <code>AddCustomWaypointAsync(...)</code> · <code>DeleteCustomWaypointAsync(id)</code></td>
+          </tr>
+          <tr>
+            <td><code>IDesktopCardRegistry</code></td>
+            <td><code>RegisterProvider(reg)</code> · <code>UnregisterProvider(cardId)</code> · <code>UnregisterByOwner(ownerId)</code> · <code>NotifyProviderUpdated(cardId)</code> · <code>GetProviders()</code> · <code>GetProvider(cardId)</code></td>
+          </tr>
+          <tr>
+            <td><code>IDesktopCardService</code><br/><code>module.desktopcards</code></td>
+            <td><code>HasVisibleCards</code> · <code>GetAll()</code> · <code>GetById(id)</code> · <code>GetRegisteredProviders()</code> · <code>GetProvider(cardId)</code> · <code>AddNoteCardAsync(title, content)</code> · <code>RenameCardAsync(id, newTitle)</code> · <code>UpdateContentAsync(id, content)</code> · <code>SetVisibilityAsync(id, visible)</code> · <code>SetTopmostAsync(id, topmost)</code> · <code>SetLockedAsync(id, locked)</code> · <code>SetGlassOpacityAsync(id, opacity)</code> · <code>UpdateBoundsAsync(id, l, t, w, h)</code> · <code>SetAllVisibleAsync(visible)</code> · <code>DeleteCardAsync(id)</code></td>
           </tr>
           <tr>
             <td><code>IWayfinderRegistry</code></td>
@@ -669,6 +767,9 @@ public sealed class QuickNoteModule : IWorkspaceModule
           <tr><td><code>ModuleStateChangedEvent</code></td><td><code>ModuleId, PreviousState, CurrentState, Reason</code></td><td>模块状态变更</td></tr>
           <tr><td><code>ModulesOrderChangedEvent</code></td><td>—</td><td>侧边栏顺序调整</td></tr>
           <tr><td><code>LanguageChangedEvent</code></td><td><code>LanguageCode</code></td><td>界面语言切换</td></tr>
+          <tr><td><code>DesktopCardsChangedEvent</code></td><td><code>ChangedCardId</code></td><td>桌面卡片增删改或状态变化</td></tr>
+          <tr><td><code>DesktopCardProvidersChangedEvent</code></td><td><code>CardId</code></td><td>插件桌面卡片注册或注销</td></tr>
+          <tr><td><code>DesktopCardProviderContentChangedEvent</code></td><td><code>CardId</code></td><td>插件桌面卡片内容请求刷新</td></tr>
         </tbody>
       </table>
     </section>
