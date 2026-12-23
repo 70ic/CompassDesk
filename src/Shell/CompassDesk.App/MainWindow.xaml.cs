@@ -4,55 +4,42 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shell;
-using CompassDesk.App.Themes;
 using CompassDesk.App.ViewModels;
-using CompassDesk.Contracts.Models;
 
 namespace CompassDesk.App;
 
 public partial class MainWindow : Window
 {
+    private const double ShadowMargin = 14;
     private const double OuterCornerRadius = 12;
     private const double InnerCornerRadius = 11;
-    private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
-    private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
-    private const int DWMWCP_ROUND = 2;
+    private const double ResizeOverlap = 6;
 
-    private static readonly bool IsWindows11OrGreater = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000);
+    private const int WM_GETMINMAXINFO = 0x0024;
+    private const uint MONITOR_DEFAULTTONEAREST = 0x00000002;
+
     private readonly RectangleGeometry _contentClip = new();
+    private HwndSource? _hwndSource;
 
     public MainWindow()
     {
         InitializeComponent();
-        UpdateWindowFrame(VisualTreeHelper.GetDpi(this));
+        UpdateWindowFrame();
     }
 
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-
-        if (IsWindows11OrGreater)
-        {
-            var hwnd = new WindowInteropHelper(this).Handle;
-            var preference = DWMWCP_ROUND;
-            _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref preference, sizeof(int));
-        }
-
-        ApplyImmersiveDarkMode(ThemeManager.CurrentMode == AppThemeMode.Dark);
-        UpdateWindowFrame(VisualTreeHelper.GetDpi(this));
+        _hwndSource = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
+        _hwndSource?.AddHook(WndProc);
+        UpdateWindowFrame();
     }
 
-    public void ApplyImmersiveDarkMode(bool isDark)
+    protected override void OnClosed(EventArgs e)
     {
-        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
-            return;
-
-        var hwnd = new WindowInteropHelper(this).Handle;
-        if (hwnd == IntPtr.Zero)
-            return;
-
-        var dark = isDark ? 1 : 0;
-        _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
+        _hwndSource?.RemoveHook(WndProc);
+        _hwndSource = null;
+        base.OnClosed(e);
     }
 
     private void MinimizeWindow(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
@@ -70,7 +57,7 @@ public partial class MainWindow : Window
     protected override void OnStateChanged(EventArgs e)
     {
         base.OnStateChanged(e);
-        UpdateWindowFrame(VisualTreeHelper.GetDpi(this));
+        UpdateWindowFrame();
         if (DataContext is MainViewModel vm)
             vm.SetWindowMinimized(WindowState == WindowState.Minimized);
     }
@@ -78,31 +65,48 @@ public partial class MainWindow : Window
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
     {
         base.OnDpiChanged(oldDpi, newDpi);
-        UpdateWindowFrame(newDpi);
+        UpdateWindowFrame();
     }
 
     private void WindowContent_OnSizeChanged(object sender, SizeChangedEventArgs e) => UpdateWindowContentClip();
 
-    private void UpdateWindowFrame(DpiScale dpi)
+    private void UpdateWindowFrame()
     {
-        // 保持原生非分层窗口风格以保留 Windows DWM 最大化 / 还原 / 最小化动画。
         var maximized = WindowState == WindowState.Maximized;
-        var inset = maximized ? GetFrameInset(dpi) : 0;
-        WindowFrame.Margin = new Thickness(inset);
-        WindowFrame.CornerRadius = maximized || IsWindows11OrGreater ? new CornerRadius(0) : new CornerRadius(OuterCornerRadius);
-        WindowFrame.BorderThickness = maximized || IsWindows11OrGreater ? new Thickness(0) : new Thickness(1);
-        CaptionResizeEdges.Visibility = maximized ? Visibility.Collapsed : Visibility.Visible;
-
         var chrome = WindowChrome.GetWindowChrome(this);
-        if (chrome is not null)
-            chrome.CaptionHeight = TitleBar.Height + inset - chrome.ResizeBorderThickness.Top;
+
+        if (maximized)
+        {
+            OuterRoot.Margin = new Thickness(0);
+            ShadowLayer.Visibility = Visibility.Collapsed;
+            WindowFrame.CornerRadius = new CornerRadius(0);
+            WindowFrame.BorderThickness = new Thickness(0);
+            if (chrome is not null)
+            {
+                chrome.ResizeBorderThickness = new Thickness(0);
+                chrome.CaptionHeight = TitleBar.Height;
+            }
+        }
+        else
+        {
+            OuterRoot.Margin = new Thickness(ShadowMargin);
+            ShadowLayer.Visibility = Visibility.Visible;
+            WindowFrame.CornerRadius = new CornerRadius(OuterCornerRadius);
+            WindowFrame.BorderThickness = new Thickness(1);
+            if (chrome is not null)
+            {
+                var resizeThickness = ShadowMargin + ResizeOverlap;
+                chrome.ResizeBorderThickness = new Thickness(resizeThickness);
+                chrome.CaptionHeight = Math.Max(0, ShadowMargin + 1 + TitleBar.Height - resizeThickness);
+            }
+        }
 
         UpdateWindowContentClip();
     }
 
     private void UpdateWindowContentClip()
     {
-        if (WindowState == WindowState.Maximized || IsWindows11OrGreater)
+        if (WindowState == WindowState.Maximized)
         {
             WindowContent.Clip = null;
             return;
@@ -117,22 +121,76 @@ public partial class MainWindow : Window
         WindowContent.Clip = _contentClip;
     }
 
-    private static double GetFrameInset(DpiScale dpi)
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 14393))
-            return Math.Max(0, (SystemParameters.MaximizedPrimaryScreenWidth - SystemParameters.WorkArea.Width) / 2);
+        if (msg == WM_GETMINMAXINFO)
+        {
+            var mmi = Marshal.PtrToStructure<MINMAXINFO>(lParam);
+            var monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+            if (monitor != IntPtr.Zero)
+            {
+                var monitorInfo = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+                if (GetMonitorInfoW(monitor, ref monitorInfo))
+                {
+                    var work = monitorInfo.rcWork;
+                    var full = monitorInfo.rcMonitor;
+                    mmi.ptMaxPosition.X = work.Left - full.Left;
+                    mmi.ptMaxPosition.Y = work.Top - full.Top;
+                    mmi.ptMaxSize.X = work.Right - work.Left;
+                    mmi.ptMaxSize.Y = work.Bottom - work.Top;
+                }
+            }
 
-        const int SM_CXSIZEFRAME = 32, SM_CXPADDEDBORDER = 92;
-        var pixelsPerInch = (uint)Math.Round(dpi.PixelsPerInchX);
-        return (GetSystemMetricsForDpi(SM_CXSIZEFRAME, pixelsPerInch)
-                + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, pixelsPerInch)) / dpi.DpiScaleX;
+            var dpi = VisualTreeHelper.GetDpi(this);
+            mmi.ptMinTrackSize.X = (int)Math.Ceiling(MinWidth * dpi.DpiScaleX);
+            mmi.ptMinTrackSize.Y = (int)Math.Ceiling(MinHeight * dpi.DpiScaleY);
+            Marshal.StructureToPtr(mmi, lParam, true);
+            handled = true;
+        }
+
+        return IntPtr.Zero;
     }
 
-    [DllImport("user32.dll")]
-    private static extern int GetSystemMetricsForDpi(int index, uint dpi);
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT
+    {
+        public int X;
+        public int Y;
+    }
 
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MINMAXINFO
+    {
+        public POINT ptReserved;
+        public POINT ptMaxSize;
+        public POINT ptMaxPosition;
+        public POINT ptMinTrackSize;
+        public POINT ptMaxTrackSize;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct MONITORINFO
+    {
+        public int cbSize;
+        public RECT rcMonitor;
+        public RECT rcWork;
+        public uint dwFlags;
+    }
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
+
+    [DllImport("user32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+    private static extern bool GetMonitorInfoW(IntPtr hMonitor, ref MONITORINFO lpmi);
 
     private void MainWindow_OnKeyDown(object sender, KeyEventArgs e)
     {
