@@ -48,5 +48,5 @@ scripts/
 
 ## 开源协议
 
-- CompassDesk 原创代码与文档：[CC-BY-4.0](LICENSE)
+- CompassDesk 原创代码与文档：[MIT-0](LICENSE)
 - 第三方组件（包括按原样引用的 [Serilog](https://github.com/serilog/serilog) 及其扩展，Apache-2.0；以及自包含发布附带的 .NET 8 运行时，MIT）的版权声明与许可证原文：[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)（便携版同步附带）

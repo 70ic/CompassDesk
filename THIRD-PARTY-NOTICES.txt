@@ -2,7 +2,7 @@ CompassDesk Third-Party Software Notices
 =========================================
 
 CompassDesk original source code and documentation are licensed under the
-Creative Commons Attribution 4.0 International Public License (CC-BY-4.0).
+MIT No Attribution License (MIT-0).
 See LICENSE in the repository root and distribution folder.
 
 The third-party software components listed below remain under their own
