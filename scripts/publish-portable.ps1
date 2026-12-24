@@ -67,6 +67,8 @@ try {
         "CompassDesk.Contracts.dll",
         "Serilog.dll",
         "tutorial.html",
+        "LICENSE",
+        "THIRD-PARTY-NOTICES.txt",
         "translate\zh-CN.json",
         "translate\en-US.json",
         "plugins\CompassDesk.Module.Wayfinder\CompassDesk.Module.Wayfinder.dll",

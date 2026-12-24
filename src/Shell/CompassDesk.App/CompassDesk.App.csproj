@@ -112,6 +112,8 @@
       <_QuickGuideOut>$(MSBuildProjectDirectory)\..\..\..\plugins\CompassDesk.Plugin.QuickGuide\bin\$(Configuration)\net8.0</_QuickGuideOut>
       <_TutorialSrc>$(MSBuildProjectDirectory)\..\..\..\docs\tutorial.html</_TutorialSrc>
       <_TranslateSrc>$(MSBuildProjectDirectory)\..\..\..\translate</_TranslateSrc>
+      <_LicenseSrc>$(MSBuildProjectDirectory)\..\..\..\LICENSE</_LicenseSrc>
+      <_ThirdPartyNoticesSrc>$(MSBuildProjectDirectory)\..\..\..\THIRD-PARTY-NOTICES.txt</_ThirdPartyNoticesSrc>
     </PropertyGroup>
 
     <MakeDir Directories="$(_TargetRoot)plugins\CompassDesk.Module.Wayfinder;$(_TargetRoot)plugins\CompassDesk.Module.Reminders;$(_TargetRoot)plugins\CompassDesk.Module.Focus;$(_TargetRoot)plugins\CompassDesk.Module.DesktopCards;$(_TargetRoot)plugins\QuickGuide;$(_TargetRoot)translate" />
@@ -152,6 +154,8 @@
     <Copy SourceFiles="@(_QuickGuideFiles)" DestinationFolder="$(_TargetRoot)plugins\QuickGuide" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_TranslateFiles)" DestinationFolder="$(_TargetRoot)translate" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(_TutorialSrc)" DestinationFolder="$(_TargetRoot)" SkipUnchangedFiles="true" Condition="Exists('$(_TutorialSrc)')" />
+    <Copy SourceFiles="$(_LicenseSrc)" DestinationFolder="$(_TargetRoot)" SkipUnchangedFiles="true" Condition="Exists('$(_LicenseSrc)')" />
+    <Copy SourceFiles="$(_ThirdPartyNoticesSrc)" DestinationFolder="$(_TargetRoot)" SkipUnchangedFiles="true" Condition="Exists('$(_ThirdPartyNoticesSrc)')" />
   </Target>
 
   <Target Name="DeployPluginsOnBuild" AfterTargets="Build">
