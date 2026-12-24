@@ -402,4 +402,122 @@ public sealed class DesktopCardsTests
             Assert.Equal(state, dState);
         }
     }
+
+    [Fact]
+    [Trait("Category", "Stress")]
+    public async Task DesktopCardRegistryAndService_ConcurrentProviderChurnAndFaultIsolation_RemainsConsistent()
+    {
+        using var tmp = new TempDir();
+        using var diag = new DiagnosticsService(Path.Combine(tmp.Path, "logs"), setAsGlobalLogger: false);
+        var bus = new InProcessEventBus(diag.CreateZoneLogger("EventBus"));
+        var registry = new DesktopCardRegistry(bus, diag.CreateZoneLogger("DesktopCards"));
+        using var svc = new DesktopCardService(tmp.Path, bus, diag.CreateZoneLogger("DesktopCards"), providerRegistry: registry);
+        await svc.InitializeAsync();
+
+        // Fault isolation: provider whose title and snapshot callbacks throw must never crash service calls.
+        registry.RegisterProvider(new DesktopCardProviderRegistration
+        {
+            CardId = "card.faulty",
+            OwnerId = "owner.faulty",
+            GetTitle = () => throw new InvalidOperationException("boom title"),
+            BuildSnapshot = () => throw new InvalidOperationException("boom snapshot")
+        });
+
+        var allWithFaulty = svc.GetAll();
+        var faultyCard = Assert.Single(allWithFaulty, c => c.Id == "card.faulty");
+        Assert.Equal("card.faulty", faultyCard.Title);
+        var faultyById = svc.GetById("card.faulty");
+        Assert.NotNull(faultyById);
+        Assert.Equal("card.faulty", faultyById!.Title);
+
+        // Concurrent churn across 12 workers x 20 iterations.
+        var workers = Enumerable.Range(0, 12).Select(w => Task.Run(async () =>
+        {
+            var owner = $"owner.w{w}";
+            var cardId = $"card.churn.w{w}";
+            for (int i = 0; i < 20; i++)
+            {
+                var reg = new DesktopCardProviderRegistration
+                {
+                    CardId = cardId,
+                    OwnerId = owner,
+                    GetTitle = () => $"W{w}-{i}",
+                    BuildSnapshot = () => new DesktopCardContentSnapshot { Summary = $"{i}" }
+                };
+                registry.RegisterProvider(reg);
+                registry.NotifyProviderUpdated(cardId);
+                _ = svc.GetAll();
+                _ = svc.HasVisibleCards;
+                await svc.SetVisibilityAsync(cardId, i % 2 == 0);
+                await svc.SetGlassOpacityAsync(cardId, 0.25 + (i % 5) * 0.1);
+                await svc.RenameCardAsync(cardId, $"Custom-{w}-{i}");
+
+                if (i % 3 == 0)
+                {
+                    var note = await svc.AddNoteCardAsync($"Note-{w}-{i}", "body");
+                    await svc.DeleteCardAsync(note.Id);
+                }
+
+                if (i % 2 == 0)
+                {
+                    registry.UnregisterProvider(cardId);
+                }
+                else
+                {
+                    registry.UnregisterByOwner(owner);
+                }
+            }
+        })).ToArray();
+
+        await Task.WhenAll(workers);
+
+        // Re-register a deterministic final provider set and confirm memory == disk with zero .tmp leftovers.
+        for (int w = 0; w < 4; w++)
+        {
+            var cardId = $"card.final.w{w}";
+            registry.RegisterProvider(new DesktopCardProviderRegistration
+            {
+                CardId = cardId,
+                OwnerId = $"owner.final.{w}",
+                GetTitle = () => $"Final-{w}",
+                BuildSnapshot = () => new DesktopCardContentSnapshot()
+            });
+            await svc.SetVisibilityAsync(cardId, w % 2 == 0);
+        }
+
+        var tmpFiles = Directory.GetFiles(tmp.Path, "*.tmp", SearchOption.AllDirectories);
+        Assert.Empty(tmpFiles);
+
+        var reloadedRegistry = new DesktopCardRegistry(bus, diag.CreateZoneLogger("DesktopCards"));
+        reloadedRegistry.RegisterProvider(new DesktopCardProviderRegistration
+        {
+            CardId = "card.faulty",
+            OwnerId = "owner.faulty",
+            GetTitle = () => throw new InvalidOperationException("boom title"),
+            BuildSnapshot = () => throw new InvalidOperationException("boom snapshot")
+        });
+        for (int w = 0; w < 4; w++)
+        {
+            var cardId = $"card.final.w{w}";
+            reloadedRegistry.RegisterProvider(new DesktopCardProviderRegistration
+            {
+                CardId = cardId,
+                OwnerId = $"owner.final.{w}",
+                GetTitle = () => $"Final-{w}",
+                BuildSnapshot = () => new DesktopCardContentSnapshot()
+            });
+        }
+
+        using var reloaded = new DesktopCardService(tmp.Path, bus, diag.CreateZoneLogger("DesktopCards"), providerRegistry: reloadedRegistry);
+        await reloaded.InitializeAsync();
+
+        var mem = svc.GetAll().ToDictionary(c => c.Id, c => (c.Title, c.IsVisible, c.GlassOpacity));
+        var disk = reloaded.GetAll().ToDictionary(c => c.Id, c => (c.Title, c.IsVisible, c.GlassOpacity));
+        Assert.Equal(mem.Count, disk.Count);
+        foreach (var (id, state) in mem)
+        {
+            Assert.True(disk.TryGetValue(id, out var dState), $"Missing card {id} on disk");
+            Assert.Equal(state, dState);
+        }
+    }
 }

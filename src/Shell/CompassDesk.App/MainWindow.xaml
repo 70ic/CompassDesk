@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:CompassDesk.App.ViewModels"
         xmlns:views="clr-namespace:CompassDesk.App.Views"
+        xmlns:shell="clr-namespace:CompassDesk.App.Shell"
         xmlns:loc="clr-namespace:CompassDesk.App.Localization"
         Title="{Binding ProductTitle}"
         Icon="Assets/CompassDesk.ico"
@@ -331,7 +332,7 @@
       </Border>
 
       <!-- 当前模块内容区域 -->
-      <ContentControl Grid.Row="1" Content="{Binding CurrentZoneViewModel}" Margin="26,12,26,20" />
+      <shell:FadingPageHost Grid.Row="1" Page="{Binding CurrentZoneViewModel}" Margin="26,12,26,20" />
     </Grid>
       </Grid>
     </Border>

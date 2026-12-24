@@ -32,9 +32,10 @@ public sealed class DesktopCardWindowManager : IDisposable
         new(StringComparer.OrdinalIgnoreCase);
     private readonly List<IDisposable> _subscriptions = new();
     private bool _disposed;
+    private bool _shuttingDown;
 
-    public bool HasVisibleWindows => _windows.Count > 0;
-    public int VisibleCardCount => _windows.Count;
+    public bool HasVisibleWindows => VisibleCardCount > 0;
+    public int VisibleCardCount => _windows.Values.Count(pair => !pair.Window.IsHiding);
     public bool HasVisibleCards =>
         _host.ModuleManager.IsModuleRunning("module.desktopcards") &&
         (_host.DesktopCardService?.HasVisibleCards ?? false);
@@ -77,59 +78,45 @@ public sealed class DesktopCardWindowManager : IDisposable
         _subscriptions.Add(_host.EventBus.Subscribe<DesktopCardsChangedEvent>(_ => OnUi(SyncAllWindows)));
         _subscriptions.Add(_host.EventBus.Subscribe<DesktopCardOpacityPreviewEvent>(evt => OnUi(() =>
         {
-            if (_windows.TryGetValue(evt.CardId, out var pair))
+            if (_windows.TryGetValue(evt.CardId, out var pair) && !pair.Window.IsHiding)
             {
                 pair.Window.SetLiveOpacity(evt.Opacity);
             }
         })));
         _subscriptions.Add(_host.EventBus.Subscribe<DesktopCardProviderContentChangedEvent>(evt => OnUi(() =>
         {
-            if (_windows.TryGetValue(evt.CardId, out var pair))
+            if (_windows.TryGetValue(evt.CardId, out var pair) && !pair.Window.IsHiding)
             {
                 pair.Vm.RefreshDynamicContent();
             }
         })));
-        _subscriptions.Add(_host.EventBus.Subscribe<ModuleStateChangedEvent>(_ => OnUi(() =>
-        {
-            SyncAllWindows();
-            RefreshAllDynamicContent();
-        })));
-        _subscriptions.Add(_host.EventBus.Subscribe<LanguageChangedEvent>(_ => OnUi(() =>
-        {
-            SyncAllWindows();
-            RefreshLanguage();
-        })));
+        _subscriptions.Add(_host.EventBus.Subscribe<ModuleStateChangedEvent>(_ => OnUi(SyncAllWindows)));
+        _subscriptions.Add(_host.EventBus.Subscribe<LanguageChangedEvent>(_ => OnUi(RefreshLanguage)));
         ThemeManager.ThemeChanged += OnThemeChanged;
     }
 
     public void SyncAllWindows()
     {
-        if (_disposed) return;
-
-        if (!_host.ModuleManager.IsModuleRunning("module.desktopcards") || _host.DesktopCardService is null)
-        {
-            CloseAllWindowsInternal();
-            return;
-        }
-
-        var allCards = _host.DesktopCardService.GetAll();
+        if (_disposed || _shuttingDown) return;
+        var allCards = _host.ModuleManager.IsModuleRunning("module.desktopcards") && _host.DesktopCardService is { } service
+            ? service.GetAll()
+            : Array.Empty<DesktopCardItem>();
         var visibleCards = allCards.Where(c => c.IsVisible).ToList();
         var visibleIds = visibleCards.Select(c => c.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        // Close windows for cards hidden or deleted
+        // 淡出期间保留原窗口，若立即重新勾选，可直接反向淡入。
         foreach (var existingId in _windows.Keys.ToList())
         {
             if (!visibleIds.Contains(existingId))
             {
                 var (win, _) = _windows[existingId];
-                _windows.Remove(existingId);
-                win.AllowProgrammaticClose = true;
-                win.Close();
+                if (!win.IsHiding) HideCard(existingId, win);
             }
         }
 
         // Open or update visible cards
         int slotIndex = 0;
+        bool createdAny = false;
         foreach (var card in visibleCards)
         {
             if (_windows.TryGetValue(card.Id, out var existing))
@@ -152,12 +139,17 @@ public sealed class DesktopCardWindowManager : IDisposable
                     existing.Window.ApplyZOrder(card.IsTopmost);
                 }
                 existing.Vm.RefreshDynamicContent();
+                if (existing.Window.IsHiding) existing.Window.ShowCard();
                 slotIndex++;
                 continue;
             }
 
             var vm = new DesktopCardWindowViewModel(_host, card, _openModuleInMainWindow);
-            var window = new DesktopCardWindow(vm, _backdropService, GetActiveCardHwnds)
+            var window = new DesktopCardWindow(
+                vm,
+                _backdropService,
+                GetActiveCardHwnds,
+                () => ReassertAllCards(forceLayer: false))
             {
                 Width = card.Width,
                 Height = card.Height
@@ -168,11 +160,17 @@ public sealed class DesktopCardWindowManager : IDisposable
             window.Top = top;
             window.UpdateWallpaperBackdrop(_backdropService.BlurredBackdrop);
             _windows[card.Id] = (window, vm);
-            window.Show();
+            window.ShowCard();
+            createdAny = true;
             slotIndex++;
         }
 
-        if (_windows.Count > 0)
+        if (createdAny && visibleCards.Count > 1)
+        {
+            ReassertAllCards(forceLayer: false);
+        }
+
+        if (visibleCards.Count > 0)
         {
             if (!_watchdogTimer.IsEnabled) _watchdogTimer.Start();
         }
@@ -182,21 +180,26 @@ public sealed class DesktopCardWindowManager : IDisposable
         }
     }
 
-    public void RefreshAllDynamicContent()
+    private async void HideCard(string id, DesktopCardWindow window)
     {
-        if (_disposed) return;
-        foreach (var (_, vm) in _windows.Values)
-        {
-            vm.RefreshDynamicContent();
-        }
+        if (!await window.FadeOutAsync()) return;
+        // 无动画时也等本次 Closing 和同步通知返回后再销毁窗口。
+        await Dispatcher.Yield(DispatcherPriority.Normal);
+        if (_disposed || _shuttingDown || !window.IsHiding ||
+            !_windows.TryGetValue(id, out var current) || current.Window != window) return;
+
+        current.Vm.SaveNoteContent();
+        _windows.Remove(id);
+        window.AllowProgrammaticClose = true;
+        try { window.Close(); } catch { /* 与退出流程竞争时忽略 */ }
     }
 
     private void RefreshLanguage()
     {
-        if (_disposed) return;
-        foreach (var (_, vm) in _windows.Values)
+        if (_disposed || _shuttingDown) return;
+        foreach (var (window, vm) in _windows.Values)
         {
-            vm.RefreshLanguage();
+            if (!window.IsHiding) vm.RefreshLanguage();
         }
     }
 
@@ -222,17 +225,22 @@ public sealed class DesktopCardWindowManager : IDisposable
         });
     }
 
-    public void CloseAllForShutdown()
+    internal Task FadeOutForShutdownAsync()
     {
-        _disposed = true;
-        CloseAllWindowsInternal();
+        _shuttingDown = true;
+        StopWindowTimers();
+        return Task.WhenAll(_windows.Values.Select(pair => pair.Window.FadeOutAsync()));
     }
 
-    private void CloseAllWindowsInternal()
+    private void StopWindowTimers()
     {
         _watchdogTimer.Stop();
         _reassertTimer.Stop();
         _reassertFollowUpTimer.Stop();
+    }
+
+    private void CloseAllWindowsInternal()
+    {
         foreach (var (win, vm) in _windows.Values.ToList())
         {
             try
@@ -306,7 +314,7 @@ public sealed class DesktopCardWindowManager : IDisposable
         uint dwEventThread,
         uint dwmsEventTime)
     {
-        if (_disposed || _windows.Count == 0) return;
+        if (_disposed || _shuttingDown || _windows.Count == 0) return;
 
         if (eventType == DesktopGlassHelper.EVENT_SYSTEM_FOREGROUND)
         {
@@ -316,7 +324,7 @@ public sealed class DesktopCardWindowManager : IDisposable
             }
             else if (!IsOwnCardHwnd(hwnd))
             {
-                ScheduleReassert(delayMs: 90, followUpMs: 0, forceLayer: true);
+                ScheduleReassert(delayMs: 90, followUpMs: 240, forceLayer: false);
             }
         }
         else if (eventType is DesktopGlassHelper.EVENT_SYSTEM_MINIMIZESTART or DesktopGlassHelper.EVENT_SYSTEM_DESKTOPSWITCH)
@@ -343,27 +351,88 @@ public sealed class DesktopCardWindowManager : IDisposable
 
     private void ReassertAllCards(bool forceLayer)
     {
-        if (_disposed || _windows.Count == 0) return;
+        if (_disposed || _shuttingDown || _windows.Count == 0) return;
         var host = DesktopGlassHelper.FindDesktopHostWindow();
+        var allCardHwnds = GetActiveCardHwnds();
+        var nonTopmost = new List<DesktopCardWindow>();
+        var nonTopmostHwnds = new List<IntPtr>();
+        var needsGroupFix = forceLayer;
+
         foreach (var (win, _) in _windows.Values.ToList())
         {
-            if (win.IsResizingOrDragging) continue;
+            if (win.IsHiding || win.IsResizingOrDragging) continue;
             var hwnd = win.WindowHandle;
             if (hwnd == IntPtr.Zero) continue;
 
-            var needsFix =
-                win.WindowState == WindowState.Minimized ||
-                DesktopGlassHelper.IsWindowMinimized(hwnd) ||
-                !DesktopGlassHelper.IsWindowVisibleNative(hwnd) ||
-                (!win.IsCardTopmost &&
-                 (forceLayer ||
-                  (host != IntPtr.Zero &&
-                   (DesktopGlassHelper.GetOwnerWindow(hwnd) != host || !DesktopGlassHelper.IsWindowAbove(hwnd, host)))));
-
-            if (needsFix)
+            if (win.IsCardTopmost)
             {
-                win.EnsureDesktopVisibilityAndLayer();
+                if (win.WindowState == WindowState.Minimized ||
+                    DesktopGlassHelper.IsWindowMinimized(hwnd) ||
+                    !DesktopGlassHelper.IsWindowVisibleNative(hwnd))
+                {
+                    win.EnsureDesktopVisibilityAndLayer();
+                }
+                else
+                {
+                    DesktopGlassHelper.BringToTopmost(hwnd);
+                }
+                continue;
             }
+
+            if (win.WindowState == WindowState.Minimized ||
+                DesktopGlassHelper.IsWindowMinimized(hwnd) ||
+                !DesktopGlassHelper.IsWindowVisibleNative(hwnd))
+            {
+                win.SetEnforcingZOrder(true);
+                try
+                {
+                    if (win.WindowState == WindowState.Minimized) win.WindowState = WindowState.Normal;
+                    DesktopGlassHelper.ShowWindowNoActivate(hwnd);
+                }
+                finally
+                {
+                    win.SetEnforcingZOrder(false);
+                }
+                needsGroupFix = true;
+            }
+
+            if (host != IntPtr.Zero &&
+                (win.DesktopOwnerHandle != host || DesktopGlassHelper.GetOwnerWindow(hwnd) != host))
+            {
+                win.DesktopOwnerHandle = DesktopGlassHelper.SetDesktopOwner(hwnd, host);
+                needsGroupFix = true;
+            }
+
+            nonTopmost.Add(win);
+            nonTopmostHwnds.Add(hwnd);
+        }
+
+        if (nonTopmost.Count == 0) return;
+
+        if (!needsGroupFix)
+        {
+            var anchor = DesktopGlassHelper.ResolveDesktopLayerAnchor(host, allCardHwnds);
+            foreach (var hwnd in nonTopmostHwnds)
+            {
+                if ((host != IntPtr.Zero && !DesktopGlassHelper.IsWindowAbove(hwnd, host)) ||
+                    (anchor != IntPtr.Zero && !DesktopGlassHelper.IsWindowAbove(anchor, hwnd)))
+                {
+                    needsGroupFix = true;
+                    break;
+                }
+            }
+        }
+
+        if (!needsGroupFix) return;
+
+        foreach (var win in nonTopmost) win.SetEnforcingZOrder(true);
+        try
+        {
+            DesktopGlassHelper.PlaceGroupAboveDesktopHost(nonTopmostHwnds, host, allCardHwnds);
+        }
+        finally
+        {
+            foreach (var win in nonTopmost) win.SetEnforcingZOrder(false);
         }
     }
 
@@ -395,7 +464,7 @@ public sealed class DesktopCardWindowManager : IDisposable
 
     private void OnUi(Action action)
     {
-        if (_disposed || _dispatcher.HasShutdownStarted || _dispatcher.HasShutdownFinished) return;
+        if (_disposed || _shuttingDown || _dispatcher.HasShutdownStarted || _dispatcher.HasShutdownFinished) return;
         if (_dispatcher.CheckAccess())
         {
             action();
@@ -410,9 +479,7 @@ public sealed class DesktopCardWindowManager : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        _watchdogTimer.Stop();
-        _reassertTimer.Stop();
-        _reassertFollowUpTimer.Stop();
+        StopWindowTimers();
         RemoveWinEventHooks();
         ThemeManager.ThemeChanged -= OnThemeChanged;
         _backdropService.BackdropChanged -= OnBackdropChanged;

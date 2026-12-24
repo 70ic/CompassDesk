@@ -35,7 +35,7 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Grid>
+            <Grid Background="{TemplateBinding Background}">
               <Border x:Name="HoverBg"
                       CornerRadius="8"
                       Background="{DynamicResource MenuRowHoverBrush}"
@@ -83,7 +83,7 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Grid>
+            <Grid Background="{TemplateBinding Background}">
               <Border x:Name="HoverBg"
                       CornerRadius="8"
                       Background="{DynamicResource MenuRowHoverBrush}"
@@ -118,6 +118,17 @@
       </Setter>
     </Style>
 
+    <Style x:Key="VisibilityIconStyle" TargetType="Path">
+      <Setter Property="Width" Value="14" />
+      <Setter Property="Height" Value="14" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="Stroke" Value="{DynamicResource TextSecondaryBrush}" />
+      <Setter Property="StrokeThickness" Value="1.15" />
+      <Setter Property="StrokeStartLineCap" Value="Round" />
+      <Setter Property="StrokeEndLineCap" Value="Round" />
+      <Setter Property="StrokeLineJoin" Value="Round" />
+    </Style>
+
     <Style x:Key="TrayMenuRowButtonStyle" TargetType="Button">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
@@ -132,19 +143,22 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Grid>
+            <Grid Background="{TemplateBinding Background}">
               <Border x:Name="HoverBg"
                       CornerRadius="8"
                       Background="{DynamicResource MenuRowHoverBrush}"
                       Opacity="0"
                       IsHitTestVisible="False" />
               <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="{TemplateBinding Padding}">
-                <TextBlock Text="{TemplateBinding Tag}"
-                           FontFamily="Segoe MDL2 Assets"
-                           FontSize="13"
-                           Width="22"
-                           Foreground="{DynamicResource TextSecondaryBrush}"
-                           VerticalAlignment="Center" />
+                <ContentPresenter Content="{TemplateBinding Tag}" Width="22" VerticalAlignment="Center">
+                  <ContentPresenter.Resources>
+                    <Style TargetType="TextBlock">
+                      <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+                      <Setter Property="FontSize" Value="13" />
+                      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                    </Style>
+                  </ContentPresenter.Resources>
+                </ContentPresenter>
                 <TextBlock Text="{TemplateBinding Content}"
                            FontSize="{TemplateBinding FontSize}"
                            Foreground="{TemplateBinding Foreground}"
@@ -190,7 +204,7 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Grid>
+            <Grid Background="{TemplateBinding Background}">
               <Border x:Name="HoverBg"
                       CornerRadius="8"
                       Background="{DynamicResource DangerSoftBrush}"
@@ -340,13 +354,21 @@
 
         <!-- Group 2: Card Visibility -->
         <Button Style="{StaticResource TrayMenuRowButtonStyle}"
-                Tag="&#xE7B3;"
                 Content="{Binding [tray.showAllCards], Source={x:Static loc:Loc.Instance}}"
-                Click="ShowAllCards_OnClick" />
+                Click="ShowAllCards_OnClick">
+          <Button.Tag>
+            <Path Style="{StaticResource VisibilityIconStyle}"
+                  Data="M0.8,7 Q7,-1.3 13.2,7 Q7,15.3 0.8,7 Z M9,7 A2,2 0 1 1 5,7 A2,2 0 1 1 9,7 Z" />
+          </Button.Tag>
+        </Button>
         <Button Style="{StaticResource TrayMenuRowButtonStyle}"
-                Tag="&#xED1A;"
                 Content="{Binding [tray.hideAllCards], Source={x:Static loc:Loc.Instance}}"
-                Click="HideAllCards_OnClick" />
+                Click="HideAllCards_OnClick">
+          <Button.Tag>
+            <Path Style="{StaticResource VisibilityIconStyle}"
+                  Data="M1.6,1.6 L12.4,12.4 M5.5,3 Q9.4,2 13.2,7 Q12.4,8.1 11.3,9 M9.4,10.6 Q5,12.3 0.8,7 Q2,5.4 3.5,4.3 M5.6,5.6 A2,2 0 0 0 8.4,8.4" />
+          </Button.Tag>
+        </Button>
 
         <Border Style="{StaticResource MenuDividerStyle}" />
 

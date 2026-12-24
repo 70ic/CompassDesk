@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using CompassDesk.App.Bootstrap;
@@ -17,12 +18,14 @@ public partial class App : Application
     private WorkspaceHost? _host;
     private MainViewModel? _mainViewModel;
     private MainWindow? _mainWindow;
+    private FadeTransition? _mainFade;
     private DesktopCardWindowManager? _cardWindowManager;
     private SystemTrayService? _trayService;
     private TrayMenuWindow? _activeTrayMenu;
     private IDisposable? _languageSub;
     private IDisposable? _cardsTraySub;
     private bool _isExplicitExit;
+    private bool _allowClose;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -71,8 +74,9 @@ public partial class App : Application
             ThemeManager.ApplyTheme(config.Theme, config.AccentHex, animate: false);
 
             _mainViewModel = new MainViewModel(_host, Dispatcher);
-            var window = new MainWindow { DataContext = _mainViewModel };
+            var window = new MainWindow { DataContext = _mainViewModel, Opacity = 0 };
             _mainWindow = window;
+            _mainFade = new FadeTransition(window);
             MainWindow = window;
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
@@ -93,16 +97,7 @@ public partial class App : Application
 
             SyncTrayIconVisibility();
 
-            window.Closing += (_, args) =>
-            {
-                if (!_isExplicitExit && _cardWindowManager is { HasVisibleCards: true })
-                {
-                    args.Cancel = true;
-                    window.Hide();
-                    _trayService?.Show();
-                    _host?.HostLogger.Information("主窗口已收起到系统托盘，桌面卡片继续显示。");
-                }
-            };
+            window.Closing += OnMainWindowClosing;
 
             window.Closed += async (_, _) =>
             {
@@ -116,6 +111,7 @@ public partial class App : Application
                 }
             };
             window.Show();
+            _mainFade.Show();
         }
         catch (Exception ex)
         {
@@ -132,9 +128,37 @@ public partial class App : Application
         }
     }
 
+    private async void OnMainWindowClosing(object? sender, CancelEventArgs args)
+    {
+        if (_allowClose || Dispatcher.HasShutdownStarted) return;
+        args.Cancel = true;
+        if (_isExplicitExit || _mainWindow is not { } window || _mainFade is null) return;
+        if (_cardWindowManager is not { HasVisibleCards: true })
+        {
+            ExitApplication();
+            return;
+        }
+
+        if (_mainFade.IsHiding) return;
+        try
+        {
+            _trayService?.Show();
+            if (!await _mainFade.HideAsync()) return;
+            await System.Windows.Threading.Dispatcher.Yield();
+            if (_allowClose || _isExplicitExit || Dispatcher.HasShutdownStarted || !_mainFade.IsHiding) return;
+            window.Hide();
+            _mainViewModel?.SetWindowMinimized(true);
+            _host?.HostLogger.Information("主窗口已收起到系统托盘，桌面卡片继续显示。");
+        }
+        catch (Exception ex)
+        {
+            _host?.HostLogger.Warning(ex, "收起主窗口到托盘失败。");
+        }
+    }
+
     private void RestoreMainWindow()
     {
-        if (_mainWindow is null) return;
+        if (_isExplicitExit || _mainWindow is null) return;
         if (!_mainWindow.IsVisible)
         {
             _mainWindow.Show();
@@ -143,6 +167,8 @@ public partial class App : Application
         {
             _mainWindow.WindowState = WindowState.Normal;
         }
+        _mainFade?.Show();
+        _mainViewModel?.SetWindowMinimized(false);
         _mainWindow.Activate();
     }
 
@@ -181,6 +207,7 @@ public partial class App : Application
 
     private void ShowTrayMenu(int cursorPxX, int cursorPxY)
     {
+        if (_isExplicitExit) return;
         if (_activeTrayMenu is { } prev)
         {
             _activeTrayMenu = null;
@@ -223,11 +250,26 @@ public partial class App : Application
 
     private async void ExitApplication()
     {
+        if (_isExplicitExit) return;
         _isExplicitExit = true;
-        if (_mainWindow is not null && _mainWindow.IsVisible)
+        // Closing 中不能同步再次 Close。主窗口和卡片同时淡出。
+        await System.Windows.Threading.Dispatcher.Yield();
+        if (_mainWindow is not null)
         {
-            _mainWindow.Close();
-            return;
+            _mainWindow.IsHitTestVisible = false;
+            var fades = Task.WhenAll(_mainFade?.HideAsync() ?? Task.CompletedTask,
+                _cardWindowManager?.FadeOutForShutdownAsync() ?? Task.CompletedTask);
+            await Task.WhenAny(fades, Task.Delay(600));
+            _allowClose = true;
+            try
+            {
+                _mainWindow.Close();
+                return;
+            }
+            catch (Exception ex)
+            {
+                _host?.HostLogger.Warning(ex, "关闭主窗口失败，直接清理退出。");
+            }
         }
         try
         {
@@ -250,7 +292,7 @@ public partial class App : Application
             _activeTrayMenu = null;
             try { menu.Close(); } catch { /* Ignore */ }
         }
-        _cardWindowManager?.CloseAllForShutdown();
+        _mainFade?.Stop();
         _cardWindowManager?.Dispose();
         _cardWindowManager = null;
         _trayService?.Dispose();

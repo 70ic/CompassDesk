@@ -31,6 +31,7 @@ public partial class TrayMenuWindow : Window
     private const double ScreenEdgePadding = 6.0;
 
     private readonly TrayMenuContext _context;
+    private readonly FadeTransition _fade;
     private readonly DispatcherTimer _statusTimer;
     private bool _readyForDeactivate;
     private bool _dismissed;
@@ -42,6 +43,7 @@ public partial class TrayMenuWindow : Window
     {
         InitializeComponent();
         _context = context;
+        _fade = new FadeTransition(MenuCard);
 
         ApplySurfaceStyle(ThemeManager.CurrentMode);
         RefreshStatusAndIcons();
@@ -65,6 +67,7 @@ public partial class TrayMenuWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _dismissed = true;
+        _fade.Stop();
         _statusTimer.Stop();
         ThemeManager.ThemeChanged -= OnThemeChanged;
         base.OnClosed(e);
@@ -134,10 +137,11 @@ public partial class TrayMenuWindow : Window
 
     private void PlayEntranceAnimation()
     {
+        _fade.Show(140);
+        MenuSlideTransform.Y = 0;
+        if (!SystemParameters.ClientAreaAnimation) return;
         var ease = new QuadraticEase { EasingMode = EasingMode.EaseOut };
-        var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140)) { EasingFunction = ease };
-        var slide = new DoubleAnimation(6, 0, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease };
-        MenuCard.BeginAnimation(OpacityProperty, fade);
+        var slide = new DoubleAnimation(6, 0, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease, FillBehavior = FillBehavior.Stop };
         MenuSlideTransform.BeginAnimation(TranslateTransform.YProperty, slide);
     }
 
@@ -229,15 +233,25 @@ public partial class TrayMenuWindow : Window
 
     private void DismissAndRun(Action action)
     {
+        if (_dismissed) return;
         Dismiss();
         action();
     }
 
-    private void Dismiss()
+    private async void Dismiss()
     {
         if (_dismissed) return;
         _dismissed = true;
-        try { Close(); } catch { /* Ignore double close */ }
+        IsHitTestVisible = false;
+        _statusTimer.Stop();
+        try
+        {
+            if (await _fade.HideAsync(95) && IsVisible) Close();
+        }
+        catch (InvalidOperationException)
+        {
+            // 与退出流程竞争时窗口可能已关闭。
+        }
     }
 
     private void Window_OnDeactivated(object? sender, EventArgs e)

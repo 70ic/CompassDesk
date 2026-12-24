@@ -17,8 +17,10 @@ public partial class DesktopCardWindow : Window
     private const double InnerCornerRadiusDip = 13.5;
 
     private readonly RectangleGeometry _contentClip = new();
+    private readonly FadeTransition _fade;
     private readonly DesktopWallpaperBackdropService? _backdropService;
     private readonly Func<IReadOnlyCollection<IntPtr>>? _getSiblingCardHwnds;
+    private readonly Action? _requestLayerReassert;
     private HwndSource? _hwndSource;
     private IntPtr _hwnd;
     private IntPtr _desktopOwnerHwnd;
@@ -37,19 +39,25 @@ public partial class DesktopCardWindow : Window
     private int _resizeStartCursorY;
 
     public bool AllowProgrammaticClose { get; set; }
+    internal bool IsHiding => _isClosingOrHidden;
     public bool IsResizingOrDragging => _isDragging || _isResizing;
     public IntPtr WindowHandle => _hwnd;
     public bool IsCardTopmost => _vm?.IsTopmost ?? Topmost;
+    internal IntPtr DesktopOwnerHandle { get => _desktopOwnerHwnd; set => _desktopOwnerHwnd = value; }
+    internal void SetEnforcingZOrder(bool enforcing) => _isEnforcingZOrder = enforcing;
 
     public DesktopCardWindow(
         DesktopCardWindowViewModel viewModel,
         DesktopWallpaperBackdropService? backdropService = null,
-        Func<IReadOnlyCollection<IntPtr>>? getSiblingCardHwnds = null)
+        Func<IReadOnlyCollection<IntPtr>>? getSiblingCardHwnds = null,
+        Action? requestLayerReassert = null)
     {
         InitializeComponent();
+        _fade = new FadeTransition(this);
         _vm = viewModel;
         _backdropService = backdropService;
         _getSiblingCardHwnds = getSiblingCardHwnds;
+        _requestLayerReassert = requestLayerReassert;
         DataContext = viewModel;
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _themeMode = ThemeManager.CurrentMode;
@@ -59,6 +67,30 @@ public partial class DesktopCardWindow : Window
             UpdateBackdropViewbox();
             ApplyGlassAppearance(_themeMode, _liveOpacityOverride);
         };
+    }
+
+    internal void ShowCard()
+    {
+        if (IsVisible && !_isClosingOrHidden) return;
+        _isClosingOrHidden = false;
+        IsHitTestVisible = true;
+        if (!IsVisible)
+        {
+            Opacity = 0;
+            Show();
+        }
+        _fade.Show();
+    }
+
+    internal Task<bool> FadeOutAsync()
+    {
+        if (Keyboard.FocusedElement is System.Windows.Controls.TextBox tb && IsAncestorOf(tb))
+        {
+            tb.GetBindingExpression(System.Windows.Controls.TextBox.TextProperty)?.UpdateSource();
+        }
+        _isClosingOrHidden = true;
+        IsHitTestVisible = false;
+        return _fade.HideAsync();
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -109,13 +141,14 @@ public partial class DesktopCardWindow : Window
     {
         if (!AllowProgrammaticClose && _vm is not null)
         {
+            e.Cancel = true;
+            if (_isClosingOrHidden) return;
             _vm.SaveNoteContent();
             if (_vm.HideCardCommand.CanExecute(null))
             {
-                e.Cancel = true;
                 _vm.HideCardCommand.Execute(null);
-                return;
             }
+            return;
         }
         base.OnClosing(e);
     }
@@ -132,6 +165,7 @@ public partial class DesktopCardWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _isClosingOrHidden = true;
+        _fade.Stop();
         if (_vm is not null)
         {
             _vm.PropertyChanged -= OnViewModelPropertyChanged;
@@ -272,14 +306,18 @@ public partial class DesktopCardWindow : Window
             }
 
             var host = DesktopGlassHelper.FindDesktopHostWindow();
-            var siblings = _getSiblingCardHwnds?.Invoke();
             if (host != IntPtr.Zero && (_desktopOwnerHwnd != host || DesktopGlassHelper.GetOwnerWindow(_hwnd) != host))
             {
-                _desktopOwnerHwnd = DesktopGlassHelper.AttachToDesktopOwner(_hwnd, siblings);
+                _desktopOwnerHwnd = DesktopGlassHelper.SetDesktopOwner(_hwnd, host);
+            }
+            if (_requestLayerReassert is not null)
+            {
+                _isEnforcingZOrder = false;
+                _requestLayerReassert();
             }
             else
             {
-                DesktopGlassHelper.PlaceAboveDesktopHost(_hwnd, _desktopOwnerHwnd, siblings);
+                DesktopGlassHelper.PlaceAboveDesktopHost(_hwnd, _desktopOwnerHwnd, _getSiblingCardHwnds?.Invoke());
             }
         }
         finally
@@ -356,14 +394,21 @@ public partial class DesktopCardWindow : Window
             _isDragging = false;
             if (!_vm.IsTopmost && _hwnd != IntPtr.Zero)
             {
-                _isEnforcingZOrder = true;
-                try
+                if (_requestLayerReassert is not null)
                 {
-                    DesktopGlassHelper.PlaceAboveDesktopHost(_hwnd, _desktopOwnerHwnd, _getSiblingCardHwnds?.Invoke());
+                    _requestLayerReassert();
                 }
-                finally
+                else
                 {
-                    _isEnforcingZOrder = false;
+                    _isEnforcingZOrder = true;
+                    try
+                    {
+                        DesktopGlassHelper.PlaceAboveDesktopHost(_hwnd, _desktopOwnerHwnd, _getSiblingCardHwnds?.Invoke());
+                    }
+                    finally
+                    {
+                        _isEnforcingZOrder = false;
+                    }
                 }
             }
             ClampAndPersistBounds();
@@ -410,14 +455,21 @@ public partial class DesktopCardWindow : Window
         if (_vm is null || _vm.IsLocked) return;
         if (!_vm.IsTopmost && _hwnd != IntPtr.Zero)
         {
-            _isEnforcingZOrder = true;
-            try
+            if (_requestLayerReassert is not null)
             {
-                DesktopGlassHelper.PlaceAboveDesktopHost(_hwnd, _desktopOwnerHwnd, _getSiblingCardHwnds?.Invoke());
+                _requestLayerReassert();
             }
-            finally
+            else
             {
-                _isEnforcingZOrder = false;
+                _isEnforcingZOrder = true;
+                try
+                {
+                    DesktopGlassHelper.PlaceAboveDesktopHost(_hwnd, _desktopOwnerHwnd, _getSiblingCardHwnds?.Invoke());
+                }
+                finally
+                {
+                    _isEnforcingZOrder = false;
+                }
             }
         }
         ClampAndPersistBounds();
@@ -475,30 +527,24 @@ public partial class DesktopCardWindow : Window
             _backdropService?.RequestRefresh();
         }
 
-        if (msg == DesktopGlassHelper.WM_WINDOWPOSCHANGING &&
-            _vm is { IsTopmost: false } &&
-            !_isDragging &&
-            !_isResizing &&
-            !_isEnforcingZOrder)
+        if (msg == DesktopGlassHelper.WM_WINDOWPOSCHANGING && !_isEnforcingZOrder)
         {
-            if (!DesktopGlassHelper.IsWindowValid(_desktopOwnerHwnd))
+            var blockHide = !AllowProgrammaticClose && !_isClosingOrHidden;
+            var blockZOrderRaise = _vm is { IsTopmost: false };
+            if (blockHide || blockZOrderRaise)
             {
-                _isEnforcingZOrder = true;
-                try
-                {
-                    _desktopOwnerHwnd = DesktopGlassHelper.AttachToDesktopOwner(hwnd, _getSiblingCardHwnds?.Invoke());
-                }
-                finally
-                {
-                    _isEnforcingZOrder = false;
-                }
+                DesktopGlassHelper.KeepAtBottomOnWindowPosChanging(lParam, blockHide, blockZOrderRaise);
             }
-            DesktopGlassHelper.KeepAtBottomOnWindowPosChanging(
-                hwnd,
-                _desktopOwnerHwnd,
-                _getSiblingCardHwnds?.Invoke(),
-                lParam,
-                blockHide: !AllowProgrammaticClose && !_isClosingOrHidden);
+            if (blockZOrderRaise && _desktopOwnerHwnd != IntPtr.Zero && !DesktopGlassHelper.IsWindowValid(_desktopOwnerHwnd))
+            {
+                _desktopOwnerHwnd = IntPtr.Zero;
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (_isClosingOrHidden || AllowProgrammaticClose || _hwnd == IntPtr.Zero) return;
+                    if (_requestLayerReassert is not null) _requestLayerReassert();
+                    else EnsureDesktopVisibilityAndLayer();
+                });
+            }
         }
 
         return IntPtr.Zero;

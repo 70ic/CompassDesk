@@ -40,6 +40,12 @@ public static class DesktopGlassHelper
     private const uint SWP_NOACTIVATE = 0x0010;
     private const uint SWP_SHOWWINDOW = 0x0040;
     private const uint SWP_HIDEWINDOW = 0x0080;
+    private const uint SWP_NOOWNERZORDER = 0x0200;
+
+    private const int SM_XVIRTUALSCREEN = 76;
+    private const int SM_YVIRTUALSCREEN = 77;
+    private const int SM_CXVIRTUALSCREEN = 78;
+    private const int SM_CYVIRTUALSCREEN = 79;
 
     private const int SW_SHOWNOACTIVATE = 4;
     private const int SW_RESTORE = 9;
@@ -320,14 +326,21 @@ public static class DesktopGlassHelper
         }
     }
 
+    public static IntPtr SetDesktopOwner(IntPtr hwnd, IntPtr desktopHostHwnd)
+    {
+        if (hwnd == IntPtr.Zero) return IntPtr.Zero;
+        var host = IsWindowValid(desktopHostHwnd) ? desktopHostHwnd : FindDesktopHostWindow();
+        if (host != IntPtr.Zero && GetOwnerWindow(hwnd) != host)
+        {
+            SetWindowLongPtr(hwnd, GWLP_HWNDPARENT, host);
+        }
+        return host;
+    }
+
     public static IntPtr AttachToDesktopOwner(IntPtr hwnd, IReadOnlyCollection<IntPtr>? excludeHwnds = null)
     {
         if (hwnd == IntPtr.Zero) return IntPtr.Zero;
-        var desktopHost = FindDesktopHostWindow();
-        if (desktopHost != IntPtr.Zero)
-        {
-            SetWindowLongPtr(hwnd, GWLP_HWNDPARENT, desktopHost);
-        }
+        var desktopHost = SetDesktopOwner(hwnd, IntPtr.Zero);
         PlaceAboveDesktopHost(hwnd, desktopHost, excludeHwnds);
         return desktopHost;
     }
@@ -387,11 +400,32 @@ public static class DesktopGlassHelper
         return GetWindowRect(hwnd, out var r) && r.Right > r.Left && r.Bottom > r.Top;
     }
 
+    public static bool HasVisibleOnScreenRect(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return false;
+        if (!GetWindowRect(hwnd, out var r)) return false;
+        var w = r.Right - r.Left;
+        var h = r.Bottom - r.Top;
+        if (w <= 24 || h <= 24) return false;
+
+        var vLeft = GetSystemMetrics(SM_XVIRTUALSCREEN);
+        var vTop = GetSystemMetrics(SM_YVIRTUALSCREEN);
+        var vWidth = GetSystemMetrics(SM_CXVIRTUALSCREEN);
+        var vHeight = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+        if (vWidth <= 0 || vHeight <= 0)
+        {
+            return r.Right > -10000 && r.Bottom > -10000;
+        }
+
+        return r.Right > vLeft && r.Left < vLeft + vWidth &&
+               r.Bottom > vTop && r.Top < vTop + vHeight;
+    }
+
     public static bool IsWindowAbove(IntPtr targetHwnd, IntPtr referenceHwnd)
     {
         if (targetHwnd == IntPtr.Zero || referenceHwnd == IntPtr.Zero) return false;
         var cur = GetWindow(referenceHwnd, GW_HWNDPREV);
-        for (var i = 0; i < 512 && cur != IntPtr.Zero; i++)
+        for (var i = 0; i < 2048 && cur != IntPtr.Zero; i++)
         {
             if (cur == targetHwnd) return true;
             cur = GetWindow(cur, GW_HWNDPREV);
@@ -399,11 +433,29 @@ public static class DesktopGlassHelper
         return false;
     }
 
+    public static IntPtr ResolveDesktopLayerAnchor(IntPtr desktopHostHwnd, IReadOnlyCollection<IntPtr>? excludeHwnds = null)
+        => ResolveInsertAfterAboveDesktop(IntPtr.Zero, desktopHostHwnd, excludeHwnds);
+
     public static void PlaceAboveDesktopHost(IntPtr hwnd, IntPtr desktopHostHwnd, IReadOnlyCollection<IntPtr>? excludeHwnds = null)
     {
         if (hwnd == IntPtr.Zero) return;
         var insertAfter = ResolveInsertAfterAboveDesktop(hwnd, desktopHostHwnd, excludeHwnds);
-        SetWindowPos(hwnd, insertAfter, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        SetWindowPos(hwnd, insertAfter, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER);
+    }
+
+    public static void PlaceGroupAboveDesktopHost(
+        IReadOnlyList<IntPtr> cardHwnds,
+        IntPtr desktopHostHwnd,
+        IReadOnlyCollection<IntPtr>? allCardHwnds = null)
+    {
+        if (cardHwnds.Count == 0) return;
+        var anchor = ResolveInsertAfterAboveDesktop(IntPtr.Zero, desktopHostHwnd, allCardHwnds ?? cardHwnds);
+        foreach (var hwnd in cardHwnds)
+        {
+            if (!IsWindowValid(hwnd)) continue;
+            SetWindowPos(hwnd, anchor, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER);
+            anchor = hwnd;
+        }
     }
 
     public static void SendToDesktopBottom(IntPtr hwnd)
@@ -425,11 +477,9 @@ public static class DesktopGlassHelper
     }
 
     public static void KeepAtBottomOnWindowPosChanging(
-        IntPtr hwnd,
-        IntPtr desktopHostHwnd,
-        IReadOnlyCollection<IntPtr>? excludeHwnds,
         IntPtr lParam,
-        bool blockHide)
+        bool blockHide,
+        bool blockZOrderRaise)
     {
         if (lParam == IntPtr.Zero) return;
         var pos = Marshal.PtrToStructure<WINDOWPOS>(lParam);
@@ -441,10 +491,15 @@ public static class DesktopGlassHelper
             modified = true;
         }
 
-        if ((pos.flags & SWP_NOZORDER) == 0)
+        if (blockZOrderRaise && (pos.flags & SWP_NOZORDER) == 0)
         {
-            pos.hwndInsertAfter = ResolveInsertAfterAboveDesktop(hwnd, desktopHostHwnd, excludeHwnds);
-            modified = true;
+            // Block activation raises and explicit HWND_TOP moves without rewriting hwndInsertAfter
+            // on SWP_NOACTIVATE batches so win32k can move WorkerW + all owned cards atomically during Win+D.
+            if ((pos.flags & SWP_NOACTIVATE) == 0 || pos.hwndInsertAfter == HWND_TOP)
+            {
+                pos.flags |= SWP_NOZORDER | SWP_NOOWNERZORDER;
+                modified = true;
+            }
         }
 
         if (modified)
@@ -468,14 +523,14 @@ public static class DesktopGlassHelper
         // immediately below the first real visible non-topmost app window above the desktop icons layer,
         // or at HWND_TOP if none exists — keeping it strictly above WorkerW/wallpaper.
         var cur = GetWindow(host, GW_HWNDPREV);
-        for (var i = 0; i < 512 && cur != IntPtr.Zero; i++)
+        for (var i = 0; i < 2048 && cur != IntPtr.Zero; i++)
         {
             if (cur != cardHwnd &&
                 (excludeHwnds is null || !excludeHwnds.Contains(cur)) &&
                 IsWindowVisible(cur) &&
                 !IsIconic(cur) &&
                 !IsWindowCloaked(cur) &&
-                HasNonEmptyRect(cur) &&
+                HasVisibleOnScreenRect(cur) &&
                 !IsDesktopHostClass(cur))
             {
                 var exStyle = GetWindowLongPtr(cur, GWL_EXSTYLE).ToInt64();
@@ -526,6 +581,9 @@ public static class DesktopGlassHelper
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetrics(int nIndex);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
