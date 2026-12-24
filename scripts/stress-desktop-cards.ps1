@@ -7,7 +7,7 @@ if ([string]::IsNullOrWhiteSpace($OutputDir)) { $OutputDir = Join-Path (Split-Pa
 $OutputDir = [IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDir))
 $exe = Join-Path $OutputDir "CompassDesk.App.exe"
 if (-not (Test-Path -LiteralPath $exe)) { throw "Run make publish first: $exe" }
-$title = "CompassDesk " + [char]0x03B1 + "1.1"
+$title = "CompassDesk rc0.1.0"
 
 function Resolve-DotNet {
     $cmd = Get-Command dotnet -ErrorAction SilentlyContinue

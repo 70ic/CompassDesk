@@ -3,7 +3,7 @@
     <TargetFramework>net8.0</TargetFramework>
     <RootNamespace>CompassDesk.Module.DesktopCards</RootNamespace>
     <EnableDynamicLoading>true</EnableDynamicLoading>
-    <Description>CompassDesk α1.1 桌面毛玻璃卡片本体模块（通过 plugins/ 动态加载）</Description>
+    <Description>CompassDesk rc0.1.0 桌面毛玻璃卡片本体模块（通过 plugins/ 动态加载）</Description>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\Core\CompassDesk.Contracts\CompassDesk.Contracts.csproj">

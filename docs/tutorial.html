@@ -1,362 +1,783 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<title>CompassDesk 开发手册</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>CompassDesk 插件与模块 API 参考 (rc0.1.0)</title>
 <script>
-const root = document.documentElement;
-const preferred = matchMedia('(prefers-color-scheme: dark)');
-let chosen;
-try { chosen = localStorage.getItem('compassdesk-manual-theme'); } catch {}
-root.dataset.theme = chosen || (preferred.matches ? 'dark' : 'light');
-root.classList.add('js');
+(() => {
+  try {
+    const saved = localStorage.getItem('cd-doc-theme');
+    if (saved === 'light' || saved === 'dark') {
+      document.documentElement.dataset.theme = saved;
+    } else if (matchMedia('(prefers-color-scheme: light)').matches) {
+      document.documentElement.dataset.theme = 'light';
+    }
+  } catch {}
+})();
 </script>
 <style>
-:root {
-  color-scheme: light;
-  --paper: #fff; --ink: #19202b; --body: #363f4d; --muted: #606d80; --line: #e3e8ee;
-  --soft: #f5f7fa; --hover: #f1f4f8; --panel: #f8f9fc; --inline: #eff2f6;
-  --blue: #185dba; --active: #eaf2ff; --button: #1d60bf; --focus: #5797f9;
-  --map: #e9f1fb; --lines: #adc6e1; --track: #548bd0; --glass: rgb(255 255 255 / .92);
-  --rim: #ffffff; --shadow: 0 10px 32px #2349711a, 0 2px 5px #1e46751c;
-  --kw: #6344a1; --str: #126652; --key: #1b60a5; --comment: #657388;
-  --mono: 'Cascadia Mono', Consolas, 'SFMono-Regular', 'Microsoft YaHei UI', monospace;
-  --top: 65px;
-}
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --paper: #13161b; --ink: #f2f5fa; --body: #d0d6e0; --muted: #9ca8b9; --line: #2d333c;
-  --soft: #1c2129; --hover: #212832; --panel: #181d24; --inline: #242b35;
-  --blue: #8cbbff; --active: #1e324d; --button: #295fb2; --focus: #78b0ff;
-  --map: #182639; --lines: #395776; --track: #669edd; --glass: rgb(27 34 45 / .94);
-  --rim: #3b475a; --shadow: 0 12px 30px #060a1080, 0 2px 6px #060b1255;
-  --kw: #c3a1ff; --str: #93d7bf; --key: #8fbfff; --comment: #96a5b9;
+  --bg: #000000;
+  --surface: #0a0a0a;
+  --surface-alt: #111111;
+  --border: #1f1f1f;
+  --text: #e6e6e6;
+  --muted: #8a8a8a;
+  --accent: #6ea1ff;
+  --code-inline: #141414;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --surface: #f7f7f8;
+  --surface-alt: #efefef;
+  --border: #e2e2e5;
+  --text: #18181b;
+  --muted: #66666e;
+  --accent: #1d5bbf;
+  --code-inline: #f1f1f3;
 }
 * { box-sizing: border-box; }
-[hidden] { display: none; }
-.symbols, #menu, .tool .sun, [data-theme="dark"] .tool .moon { display: none; }
-[data-theme="dark"] .tool .sun { display: flex; }
+html { scroll-behavior: smooth; }
 body {
-  margin: 0; font: 15.5px/1.84 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
-  color: var(--body); background: var(--paper); text-rendering: optimizeLegibility;
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14.5px/1.68 "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
-a { color: var(--blue); text-decoration: none; }
-button, input { font: inherit; border: 0; color: inherit; background: transparent; padding: 0; }
-button, summary { cursor: pointer; }
-button, .icon { flex: none; }
-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
-.icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
-:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
-:where(article, h2, main) { scroll-margin-top: calc(var(--top) + 27px); }
-.skip { position: fixed; top: -150px; z-index: 6; padding: 8px 14px; background: var(--paper); }
-.skip:focus { top: 6px; left: 6px; }
-header { position: sticky; top: 0; z-index: 4; border-bottom: 1px solid var(--line); background: var(--paper); }
-.top, .layout { width: min(100%, 1416px); margin-inline: auto; padding-inline: clamp(24px, 4vw, 62px); }
-.top, .brand, .search, .tool span { display: flex; align-items: center; }
-.top { height: calc(var(--top) - 1px); gap: 12px; }
-.brand { gap: 10px; color: var(--ink); white-space: nowrap; line-height: 1.2; }
-.brand b { font-size: 18px; letter-spacing: -.45px; }
-.brand span { font-size: 15px; color: var(--body); }
-.brand span::before { content: '/'; color: var(--muted); opacity: .5; padding: 0 13px 0 4px; }
-.version { color: var(--muted); font-size: 12.5px; }
-.tool { color: var(--muted); width: 36px; height: 36px; border-radius: 7px; }
-.tool:hover { background: var(--hover); color: var(--ink); }
-.tool .icon { width: 20px; height: 20px; }
-.finder { position: relative; width: min(29vw, 326px); margin-left: auto; }
-.search {
-  border-radius: 8px; border: 1px solid var(--line); background: var(--soft); padding-inline: 10px 7px;
-  gap: 9px; color: var(--muted); height: 36px; font-size: 14px;
+a {
+  color: var(--accent);
+  text-decoration: none;
+  transition: color 140ms ease;
 }
-.search .icon { width: 17px; height: 17px; }
-.search input { min-width: 0; flex: 1; color: var(--ink); outline: none; }
-.search input::placeholder { opacity: 1; color: var(--muted); }
-.search:focus-within { border-color: var(--focus); background: var(--paper); box-shadow: 0 0 0 3px var(--active); }
-kbd { font: 12px/19px 'Segoe UI', sans-serif; border: 1px solid var(--line); padding: 0 5px; border-radius: 4px; background: var(--paper); }
-.search:focus-within kbd, .search:has(input:not(:placeholder-shown)) kbd { display: none; }
-#results {
-  position: absolute; right: 0; top: calc(100% + 10px); padding: 6px; width: min(470px, 78vw);
-  max-height: min(510px, 65vh); overflow-y: auto; border: 1px solid var(--line); border-radius: 10px;
-  background: var(--paper); box-shadow: var(--shadow); font-size: 14px;
+a:hover { text-decoration: underline; }
+code, pre {
+  font-family: "Cascadia Mono", Consolas, "SFMono-Regular", monospace;
 }
-#results a, #results p { display: block; border-radius: 6px; padding: 7px 12px; margin: 0; color: var(--ink); }
-#results a[aria-selected=true] { color: var(--blue); background: var(--active); }
-#results small { display: block; line-height: 1.65; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-mark { background: transparent; font-weight: 600; color: var(--blue); }
-.layout {
-  display: grid; align-items: start; justify-content: space-between;
-  grid-template-columns: clamp(178px, 15vw, 203px) minmax(0, 776px) 178px;
-  column-gap: clamp(36px, 4.5vw, 80px); padding-block: 44px 70px;
+:not(pre) > code {
+  background: var(--code-inline);
+  padding: 1.5px 5px;
+  border-radius: 4px;
+  font-size: 13px;
 }
-#chapters, aside { position: sticky; top: calc(var(--top) + 35px); max-height: calc(100vh - var(--top) - 55px); overflow: auto; font-size: 14px; padding: 4px; }
-#chapters { margin-left: -16px; }
-#chapters h2, aside h2 { font-size: 13px; color: var(--muted); margin: 0 0 9px; font-weight: 600; }
-#chapters h2 { padding-left: 12px; }
-#chapters a + h2 { margin-top: 29px; }
-#chapters a {
-  display: flex; gap: 12px; align-items: center; color: var(--body);
-  border-radius: 7px; padding: 7px 12px; margin-block: 2px; line-height: 24px;
+header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
 }
-#chapters .icon { color: var(--muted); width: 17px; height: 17px; }
-#chapters a:hover { background: var(--hover); }
-#chapters a[aria-current], #chapters a[aria-current] .icon { color: var(--blue); background: var(--active); font-weight: 600; }
-#toc a { display: block; padding: 6px 0 6px 14px; color: var(--muted); line-height: 1.6; border-left: 1px solid var(--line); font-size: 13px; }
-#toc a[aria-current], #toc a:hover { color: var(--blue); }
-#toc a[aria-current] { border-left: 2px solid var(--blue); padding-left: 13px; }
-main, article { min-width: 0; overflow-wrap: anywhere; }
-main:focus { outline: none; }
-article h1, article h2, article h3 { color: var(--ink); line-height: 1.4; font-weight: 650; }
-article h1 { font-size: clamp(29px, 3vw, 34px); margin: 0 0 12px; letter-spacing: -.035em; }
-article h2 { font-size: 22px; margin: 40px 0 14px; letter-spacing: -.02em; }
-article h3 { margin: 22px 0 8px; font-size: 16px; }
-article p { margin: 14px 0; }
-.lead { margin: 0 0 26px; color: var(--muted); font-size: 16px; }
-article a { text-underline-offset: 4px; }
-article a:hover { text-decoration: underline; }
-.anchor { margin-left: .4em; opacity: 0; font-size: .8em; }
-h2:hover .anchor, .anchor:focus-visible { opacity: .85; }
-.issues { margin: 0; }
-.issues dt { font-weight: 600; color: var(--ink); margin: 21px 0 5px; }
-.issues dd { margin: 0; }
-details { margin-top: 18px; }
-summary { font-weight: 600; font-size: 14px; }
-#pages { margin-top: 42px; border-top: 1px solid var(--line); padding-top: 20px; display: flex; gap: 20px; }
-#pages a { display: inline-flex; gap: 10px; align-items: center; color: var(--body); font-size: 14px; }
-#pages a:hover { color: var(--blue); }
-#pages a[rel=next] { margin-left: auto; }
-#pages a[rel=prev] .icon { transform: rotate(180deg); }
-/* Card preview */
-.demo { margin: 24px 0 36px; border: 1px solid var(--line); border-radius: 13px; overflow: hidden; }
-.map { position: relative; background: var(--map); height: 238px; display: grid; place-items: center; }
-.contours { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--lines); }
-.mock {
-  position: relative; display: flex; flex-direction: column; padding: 13px 15px; width: min(292px, 90%); min-height: 154px;
-  background: var(--glass); border: 1px solid var(--rim); border-radius: 13px; line-height: 1.42;
-  color: var(--ink); box-shadow: var(--shadow); backdrop-filter: blur(8px);
+.topbar {
+  max-width: 1180px;
+  margin: 0 auto;
+  height: 50px;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
 }
-.mock-head, .mock-link, figcaption, .states { display: flex; align-items: center; }
-.mock-head { color: var(--muted); font-size: 12px; gap: 7px; }
-.mock-head .icon { width: 15px; height: 15px; }
-.mock-head .icon:first-child { color: var(--blue); width: 17px; height: 17px; }
-.mock-head .icon:last-child { margin-left: 5px; }
-.mock-head b { color: var(--ink); font-size: 14px; margin-right: auto; }
-.mock-head i { width: 12px; height: 12px; border-radius: 3px; border: 1px solid; }
-.mock-body { flex: 1; display: grid; align-content: center; padding: 10px 2px; gap: 3px; }
-.mock-body strong { font-size: 20px; font-weight: 620; }
-.mock-body span { font-size: 12.5px; color: var(--muted); }
-.mock-body.empty strong { font-size: 13px; font-weight: 400; color: var(--muted); }
-.mock-link[hidden] { display: none; }
-.mock-link { color: var(--blue); gap: 4px; font-size: 12px; }
-.mock-link .icon { width: 14px; height: 14px; }
-figcaption { justify-content: space-between; gap: 8px; min-height: 50px; padding: 8px 14px 8px 18px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); }
-.states { gap: 3px; }
-.states button { padding: 4px 11px; border-radius: 6px; }
-.states button:hover { background: var(--hover); }
-.states [aria-pressed=true] { background: var(--active); color: var(--blue); font-weight: 600; }
-.download { display: flex; width: fit-content; max-width: 100%; border-radius: 7px; background: var(--button); color: white; padding: 8px 15px; font-size: 14px; font-weight: 550; margin-block: 17px; }
-.download .icon { width: 16px; height: 16px; stroke-width: 2; }
-.download:hover { filter: brightness(1.09); }
-.download:active { filter: brightness(.96); }
-/* Reference tables and code */
-.table-wrap, .source { margin: 17px 0 22px; border: 1px solid var(--line); border-radius: 9px; overflow: auto; }
-table { width: 100%; border: 0; border-spacing: 0; font-size: 14px; line-height: 1.75; text-align: left; }
-th, td { vertical-align: top; padding: 11px 15px; }
-th { background: var(--soft); color: var(--body); font-size: 13px; font-weight: 600; white-space: nowrap; }
-td { border-top: 1px solid var(--line); min-width: 8em; }
-td:first-child { width: 28%; word-break: normal; overflow-wrap: normal; }
-#events td:first-child { width: 40%; }
-#services td:first-child { width: 33%; }
-td:last-child { min-width: min(18em, 55vw); }
-td:nth-child(2):not(:last-child) { min-width: 6em; }
-tr:hover { background: var(--panel); }
-code, pre { font-family: var(--mono); }
-:not(pre) > code { font-size: .9em; background: var(--inline); border-radius: 4px; padding: 2px 4px; color: var(--ink); }
-td:first-child code { padding: 0; color: var(--blue); background: transparent; font-size: 13.5px; }
-.source { background: var(--panel); overflow: hidden; }
-.bar, .bar > span { display: flex; align-items: center; gap: 8px; }
-.bar { padding: 6px 9px 6px 16px; justify-content: space-between; color: var(--muted); font-size: 13px; border-bottom: 1px solid var(--line); }
-.bar .icon { width: 15px; height: 15px; }
-.copy { height: 28px; padding: 0 9px; border-radius: 5px; font-size: 12.5px; }
-.copy:hover { background: var(--line); color: var(--ink); }
-.copy.copied { color: var(--blue); }
-pre { padding: 16px 18px; overflow: auto; font-size: 13.75px; line-height: 1.7; margin: 0; white-space: pre; color: var(--ink); tab-size: 4; }
-pre:focus-visible { outline-offset: -3px; }
-.kw { color: var(--kw); }
-.str { color: var(--str); }
-.key { color: var(--key); }
-.comment { color: var(--comment); }
-html:not(.js) :is(#theme, .states, .copy, .download, .finder, aside) { display: none; }
-html:not(.js) article + article { margin-top: 80px; }
-@media (max-width: 1199px) {
-  .layout { grid-template-columns: 176px minmax(0, 776px); justify-content: center; }
-  .top { max-width: 1100px; }
-  aside { display: none; }
+.title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
 }
-@media (max-width: 840px) {
-  :root { --top: 56px; }
-  .layout { display: block; padding-top: 30px; }
-  .top, .layout { padding-inline: 22px; }
-  .top { gap: 9px; }
-  .brand img { width: 25px; height: 25px; }
-  .brand b { font-size: 17px; }
-  .js #menu { display: inline-flex; margin-left: -7px; }
-  .js #chapters { display: none; }
-  .js #chapters.open {
-    display: block; position: fixed; inset: var(--top) 0 auto; max-height: calc(100dvh - var(--top)); z-index: 3;
-    padding: 19px 20px 24px; margin: 0; background: var(--paper); border-bottom: 1px solid var(--line); box-shadow: var(--shadow);
+.title span {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 13px;
+  margin-left: 8px;
+}
+.theme-btn, .copy-btn {
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 3px 10px;
+  cursor: pointer;
+  transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
+}
+.theme-btn:hover, .copy-btn:hover {
+  color: var(--text);
+  border-color: var(--muted);
+}
+.wrap {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 28px 24px 80px;
+  display: grid;
+  grid-template-columns: 196px minmax(0, 1fr);
+  gap: 44px;
+  align-items: start;
+}
+nav {
+  position: sticky;
+  top: 74px;
+  max-height: calc(100vh - 96px);
+  overflow-y: auto;
+  font-size: 13.5px;
+}
+nav a {
+  display: block;
+  padding: 5px 10px;
+  color: var(--muted);
+  border-left: 2px solid transparent;
+  transition: color 140ms ease, border-color 140ms ease;
+}
+nav a:hover {
+  color: var(--text);
+  text-decoration: none;
+}
+nav a.active {
+  color: var(--accent);
+  border-left-color: var(--accent);
+}
+nav .sep {
+  margin: 14px 0 4px 10px;
+  font-size: 11.5px;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+}
+main { min-width: 0; }
+section {
+  padding-top: 8px;
+  margin-bottom: 44px;
+  scroll-margin-top: 66px;
+}
+h1 {
+  font-size: 22px;
+  font-weight: 600;
+  margin: 0 0 8px;
+}
+h2 {
+  font-size: 17px;
+  font-weight: 600;
+  margin: 0 0 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+h3 {
+  font-size: 14.5px;
+  font-weight: 600;
+  margin: 20px 0 8px;
+  color: var(--text);
+}
+p { margin: 8px 0 12px; }
+ul {
+  margin: 8px 0 14px;
+  padding-left: 20px;
+}
+li { margin: 4px 0; }
+.muted { color: var(--muted); }
+.table-wrap {
+  margin: 12px 0 18px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow-x: auto;
+  container-type: inline-size;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  line-height: 1.58;
+  text-align: left;
+}
+th, td {
+  padding: 8px 12px;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+}
+tr:last-child td { border-bottom: 0; }
+th {
+  background: var(--surface);
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+td:first-child {
+  white-space: nowrap;
+  color: var(--accent);
+}
+td:first-child code {
+  background: transparent;
+  padding: 0;
+  color: inherit;
+}
+.codeblock {
+  margin: 10px 0 18px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.codehead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 10px 5px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted);
+}
+.copy-btn {
+  border-color: transparent;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+.copy-btn:hover {
+  border-color: var(--border);
+  background: var(--surface-alt);
+}
+pre {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  font-size: 13px;
+  line-height: 1.62;
+  tab-size: 4;
+}
+@media (max-width: 820px) {
+  .wrap {
+    grid-template-columns: 1fr;
+    gap: 20px;
+    padding-top: 18px;
   }
-  #chapters a + h2 { margin-top: 16px; }
-  .finder { width: min(35vw, 250px); }
-  #results { position: fixed; left: 12px; top: calc(var(--top) + 3px); width: calc(100vw - 24px); }
-  .brand span::before { padding: 0 9px 0 0; }
-  kbd, .version { display: none; }
-  html:not(.js) #chapters { position: static; margin: 0 0 32px; }
-}
-@media (max-width: 600px) {
-  body { font-size: 15px; }
-  .top { padding-inline: 13px; gap: 6px; }
-  .brand { gap: 6px; }
-  .brand span { display: none; }
-  .layout { padding-inline: 18px; }
-  .finder { width: 115px; min-width: 0; }
-  .search { padding-inline: 8px; gap: 6px; }
-  .search input { font-size: 13px; }
-  .top:focus-within:has(#query:focus) .brand { display: none; }
-  .finder:focus-within { flex: 1; }
-  article h1 { font-size: 26px; }
-  article h2 { margin-top: 32px; font-size: 20px; }
-  .lead { font-size: 15px; margin-bottom: 20px; }
-  .map { height: 207px; }
-  .demo { margin: 20px 0 30px; }
-  figcaption { padding: 6px 8px; justify-content: center; }
-  figcaption > span { display: none; }
-  .states button { padding: 6px 10px; }
-  .bar, pre { padding-inline: 12px; }
-  pre { font-size: 13px; }
-  table, tbody { display: block; }
-  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  tbody tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 10px; padding: 13px 14px; }
-  tbody tr + tr { border-top: 1px solid var(--line); }
-  tbody td:first-child, #events td:first-child, #services td:first-child { width: auto; overflow-wrap: anywhere; }
-  tbody td, tbody td:nth-child(2):not(:last-child), tbody td:last-child { min-width: 0; padding: 0; border: 0; }
-  td:nth-child(2):not(:last-child) { color: var(--muted); font: 12px/1.5 var(--mono); }
-  tbody td:last-child { flex: 0 0 100%; }
-  td:first-child code { font-size: 13px; font-weight: 600; }
-  .table-wrap { margin-inline: -2px; }
-}
-@media (max-width: 370px) {
-  .brand img { display: none; }
-  .brand b { font-size: 15.5px; }
-  .top { gap: 3px; padding-inline: 10px; }
-  .states button { padding-inline: 8px; }
+  nav {
+    position: static;
+    max-height: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  nav .sep { display: none; }
+  nav a {
+    border-left: 0;
+    padding: 3px 6px;
+  }
+  td:first-child { white-space: normal; }
 }
 @media print {
-  :root[data-theme] { color-scheme: light; --paper: white; --ink: black; --body: #222; --muted: #444; --blue: #12478b; --panel: white; --inline: white; --line: #ddd; --soft: white; }
-  header, aside, #chapters, #pages, .copy, .download, .anchor, .states, .skip { display: none !important; }
-  .layout, article[hidden], details > :not(summary) { display: block; }
-  .layout { padding: 0; width: auto; }
-  article + article { break-before: page; }
-  h1, h2, h3 { break-after: avoid; }
-  tr, .demo { break-inside: avoid; }
-  pre { white-space: pre-wrap; font-size: 10pt; }
-  pre span { color: black !important; }
+  header, nav, .copy-btn { display: none !important; }
+  .wrap { display: block; padding: 0; }
 }
 </style>
 </head>
 <body>
-<svg class="symbols" aria-hidden="true" width="0" height="0"><defs>
-  <symbol id="ic-start" viewBox="0 0 24 24"><path d="M4 19V6a2 2 0 0 1 2-2h14v15H6a2 2 0 0 0 0 4h14 M8 4v15 M12 9h4 M12 12h3"/></symbol>
-  <symbol id="ic-folder" viewBox="0 0 24 24"><path d="M2 7V5a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z M2 10h20"/></symbol>
-  <symbol id="ic-plugin" viewBox="0 0 24 24"><path d="M8 3H4a1 1 0 0 0-1 1v5a2.8 2.8 0 1 1 0 5v6a1 1 0 0 0 1 1h5a2.8 2.8 0 1 1 5 0h5a1 1 0 0 0 1-1v-6a2.6 2.6 0 1 0 0-5V4a1 1 0 0 0-1-1h-5a3 3 0 1 1-6 0Z"/></symbol>
-  <symbol id="ic-card" viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z M3 9h18 M7 14h4 M7 17h7"/></symbol>
-  <symbol id="ic-cubes" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></symbol>
-  <symbol id="ic-layers" viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5zM2 12l10 5 10-5M2 16l10 5 10-5"/></symbol>
-  <symbol id="ic-event" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></symbol>
-  <symbol id="ic-globe" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM2 12h20M12 2c-6 5-6 15 0 20 6-5 6-15 0-20Z"/></symbol>
-  <symbol id="ic-terminal" viewBox="0 0 24 24"><path d="M3 5a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM7 9l3 3-3 3m6 0h4"/></symbol>
-  <symbol id="ic-search" viewBox="0 0 24 24"><path d="M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Zm-2.1 5.4 5.3 5.3"/></symbol>
-  <symbol id="ic-copy" viewBox="0 0 24 24"><path d="M9 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2ZM16 5V4a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2"/></symbol>
-  <symbol id="ic-moon" viewBox="0 0 24 24"><path d="M21.2 13A9.35 9.35 0 1 1 11 2.8a7.2 7.2 0 0 0 10.2 10.2Z"/></symbol>
-  <symbol id="ic-sun" viewBox="0 0 24 24"><path d="M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0ZM12 1v2M12 21v2M1 12h2m18 0h2M4.2 4.2l1.4 1.4m12.8 12.8 1.4 1.4m0-15.6-1.4 1.4M5.6 18.4l-1.4 1.4"/></symbol>
-  <symbol id="ic-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></symbol>
-  <symbol id="ic-menu" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></symbol>
-  <symbol id="ic-right" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
-  <symbol id="ic-clock" viewBox="0 0 24 24"><path d="M21 13a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM10 1h4M12 8v5l3 2m4-9 2-2"/></symbol>
-  <symbol id="ic-lock" viewBox="0 0 24 24"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0 M12 14v3"/></symbol>
-  <symbol id="ic-x" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></symbol>
-  <symbol id="ic-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
-  <symbol id="ic-code" viewBox="0 0 24 24"><path d="m7 6-6 6 6 6 M17 6l6 6-6 6M14 3l-4 18"/></symbol>
-</defs></svg>
-<a class="skip" href="#main">跳到正文</a>
 <header>
-  <div class="top">
-    <button id="menu" class="tool" aria-label="章节目录" aria-controls="chapters" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#ic-menu"></use></svg></button>
-    <a class="brand" href="#quickstart"><img alt="" width="28" height="28" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAd+SURBVGhD7Zr7bxRVFMf5B/yFR2G7fW33MbO7s7uz72333a0tUKgFWgylCSgRghXUKIomYgnGgFYBjZEgKCYKJIgiRX9A/MlHYoya+ENRqwlq0kQSEgwkPKw5nnM7szszO7s7u62ICSf5po/Q9vM9c+6959xhzp34PwXnzax3+jPDLjE7Vk7OImUMifdnnnYIiY3mcPgu6U/OPJxi0ukOdnzviXT95Q5kwRnIgMOTmJYQN6B2Jru7snhfElz+DHgjXX+7AtkJixDrkzBqC17M7hPCnTesrhg0tnrA3OIuqNlVpPomp0Y8k6mRxKm0qMGhkR0WmmXZoMUeAFegAzhf+pSEYzw8nrTZFcr96vSlENyrBr8F8Hk12sEuxAAr4KLNFUtIeJWD4Cnr5hbhv4Mn1VuZGq1eNJG7amhtUNlQ5m8XeFmUUFwjn0uY+sF7k6IQ6pyaSdlYnVHwhDqZUgPPQHbt6PTXwU6wudtqgifVmVpxTWSxpOL3SbjFgbU2Pl061cFb7EEQY0sgkl4FocQ9eQO9j5yC3oc/YPCkQFsPxLKrwde2FI1GqoInNWJVuAO5PyVcdVB9ecJdU+ZWTemUgW+y+cAXWQzh1Ap8vClowlpVlkzPlpNMyrKpb3IAh9trIL6cGbLY/YbgZdFT4D3Jbgm7EC4x9yAeJobh7e4YA6d9u1TNJ9e8BB3rX1cYUJeNFX9HKN4LnDdpCL7OZGF/lxfTRyXsQnBiRlq8leEJOti2jJ0NM12wJtwqfdHF4MWSqwRPauXDwPvTX0jYhaAWgE5XI/BU7w0t9PXM4JkkYLc/C95wd1n4BYss0OIIglNMfydhFyJvoAw8PT7K/GzDy6KnwGMZl4JfsKilggFcXKXgacFSzc9G2Sjh06uezX9OwIH25VgmIV34qg3I8CQRdwwen9Bswa/bfgy27h+H+Op9eXiSxSayrVgPvioDSngrF4JQsm/G8A5vCh4YOQ2jp6/AE4d+g/6RH1XwsnzRbuA88SJ4UjM2eRUNKOFJcvZrhVeCv3oWGPzg6CWI9e8vgqesN2EnEEr1FcHPX9hc2YAWnhYsnbANFk/V8EJ7nwpcCd+/c0IXXi6bSLoPkymo4GswwOPOE8VTs7cqeAJ/aM+nsPfMtTy4En7o5cs62VfXPLYMbMtWwpc1QKOf2sB0Vyn3NUbhe1cNwtGPz8Pej67D8O5zTLvfu6SCL85+8YJ1YOPnxfNGCV+FgUJL7MVexyWmDcFT2bw/9gmM/zwJHUvWQDQWh66u5dBoC8PKkR8YfHH29XebVi6IW+qyWgyo+/lYrh8yiwchgR8FHPHKwVP2f/n9Erz97kkGf+nyVbh85To8vm07JIYO62S/GJ7ztEG8YyUkOgcg1b1WBT+vrqmSgXYVPCnVPQhpZgBb5XhPSXjSG0eOwYXJy3DoyHG4f8MmuHptiml0dD9EB/Zrsq+feV+0M2+go2edCr6CgQwzoN0qqe/BQUcBrg8fCKZgfGKSGfjq2/Mwv66RgR84+Cb7vOexzxTZ14cnycAEGsSWWwlfMJDSN0BXG0p4kjyMlINXZp905uyX8OSOfdCzYojp0af2wOadZ6XsV4Yn0WQnxpaq4Ks2QMCUfRHb3XLwyuwT/AuvHIXR147n9dyLb8Ha9VsNw5Nc/jRupR0aA43GDcgZp/Y6lukvCU+Ss6+FL4AbKxul/LgDWRwBFTypyYgBGV4WjX+lZlg5+0p4NXj18HWYrCie/lr4uQvIgL+8AS08ZZ5mWB/WoxaeGjHKvgw/svsg9K/ZqACvHp6AOZwMhWCuCH7ugoZqDRTKJpToKxrAKfsnPjwHO54/AP2DmzTgtcGbcOgPYjtNH7XwVRoowBMwDeB0iyDDkzYNb4N7hzbrtsS1wJMo8/QE9OCrMKCGlyXgdkqzq2xA1mzBW/kIO3dKwTMDtooG9OGZEFZsWwoc/rvZhm/GGYAOrjoTfU8ffu58c2kDvC992OFBsDLwJFODjZlAwwromcFT5hk8/u5y8AoDX0vYheDF9AjnS5aFV4pabDJixoGnFDw1ZqRS8LRd0mFFZVMp87LILB6uYxJ2Iexim1MIdxqClzNuc8ZwclqBXWqOGdFmnpoykha+zoTmcKHSnI2NGQM3Ak/ifAngvIlhCVsd7mDuIt3FG4GXZTJb2eREY2cQJzd8kqyXb8FTVDbQjL/Tgt/jvQmW7WhmgO02pbbKUvB1aN4d6rxZ8j2BTWjfQj2IUXht2RA0lRbd7VBN55ZvYKJ9nYYTT+huVgJy7VcDP3d+PdiEGDg88XckXP3g/elvWNtQJbxS2pIhFaBrg6fbEnzSf0iYpYMejxDKXaUfuF3g5y1swMWenWrlI8bek9ld7UNYozcsnHzF99/B1zc7wenPTFld0V0SnrGw28OtuN9O8GIKFxt3y+Ep6zZXhF5oXGwV2jokrOoDT+dduL3eJCM2V4xd8tIFr1J06aXV9EtCpaT3DnqSrjNJtMjpQKV3dQ5v6oSEMfPgfclhPK3HnMHsT1iPk+WEWdMoMy1/eeHPXqBDyuFNjMzqfze4E/9azJnzD6l7dNUKzuA5AAAAAElFTkSuQmCC"><b>CompassDesk</b><span>开发手册</span></a>
-    <span class="version">α1.1</span>
-    <div class="finder" role="search">
-      <label class="search"><svg class="icon" aria-hidden="true"><use href="#ic-search"></use></svg><input id="query" type="search" placeholder="搜索手册" aria-label="搜索手册" role="combobox" aria-controls="results" aria-expanded="false" aria-autocomplete="list" autocomplete="off" spellcheck="false"><kbd>Ctrl K</kbd></label>
-      <div id="results" role="listbox" aria-label="搜索结果" hidden></div>
-    </div>
-    <button id="theme" class="tool" aria-label="切换主题"><span class="moon"><svg class="icon" aria-hidden="true"><use href="#ic-moon"></use></svg></span><span class="sun"><svg class="icon" aria-hidden="true"><use href="#ic-sun"></use></svg></span></button>
+  <div class="topbar">
+    <div class="title">CompassDesk 开发参考<span>rc0.1.0 · CompassDesk.Contracts</span></div>
+    <button type="button" class="theme-btn" id="themeBtn">浅色 / 深色</button>
   </div>
 </header>
-<div class="layout">
-<nav id="chapters" aria-label="章节">
-  <h2>入门</h2>
-  <a href="#quickstart"><svg class="icon" aria-hidden="true"><use href="#ic-start"></use></svg>快速开始</a>
-  <a href="#manifest"><svg class="icon" aria-hidden="true"><use href="#ic-folder"></use></svg>目录与清单</a>
-  <h2>扩展开发</h2>
-  <a href="#plugin"><svg class="icon" aria-hidden="true"><use href="#ic-plugin"></use></svg>插件</a>
-  <a href="#desktopcards"><svg class="icon" aria-hidden="true"><use href="#ic-card"></use></svg>桌面卡片</a>
-  <a href="#module"><svg class="icon" aria-hidden="true"><use href="#ic-cubes"></use></svg>侧栏模块</a>
-  <h2>查阅</h2>
-  <a href="#services"><svg class="icon" aria-hidden="true"><use href="#ic-layers"></use></svg>内置服务</a>
-  <a href="#events"><svg class="icon" aria-hidden="true"><use href="#ic-event"></use></svg>事件</a>
-  <a href="#i18n"><svg class="icon" aria-hidden="true"><use href="#ic-globe"></use></svg>多语言</a>
-  <a href="#debug"><svg class="icon" aria-hidden="true"><use href="#ic-terminal"></use></svg>调试与排查</a>
-</nav>
-<main id="main" tabindex="-1">
-<article id="quickstart">
-<h1>写一个桌面卡片插件</h1>
-<p class="lead">「今日专注」在桌面显示今天的专注时长和完成轮数。每结束一轮，卡片就会更新。</p>
-<figure class="demo">
-  <div class="map">
-    <svg class="contours" aria-hidden="true" viewBox="0 0 820 240" preserveAspectRatio="xMidYMid slice">
-      <defs>
-        <pattern id="mesh" x="12" y="7" width="50" height="50" patternUnits="userSpaceOnUse"><path d="M0 0 H50 M0 0 V50" fill="none" stroke="currentColor" opacity=".22"/><path d="M-3 0H3 M0 -3V3" stroke="currentColor" opacity=".52"/></pattern>
-        <path id="ridge" d="M-42 193C28 124 37 168 97 125C129 102 119 45 188 55S252 100 300 45S386 0 414 -84"/>
-        <path id="hill" d="M405 343Q427 244 539 222C660 198 605 99 695 104C783 108 738 -21 897 -35"/>
-        <g id="isoA"><use href="#ridge" transform="translate(-96 -113)" opacity=".50"/><use href="#ridge" transform="translate(-86 -102)" opacity=".50"/><use href="#ridge" transform="translate(-76 -91)" opacity=".87"/><use href="#ridge" transform="translate(-66 -80)" opacity=".50"/><use href="#ridge" transform="translate(-56 -69)" opacity=".50"/><use href="#ridge" transform="translate(-46 -58)" opacity=".50"/><use href="#ridge" transform="translate(-36 -47)" opacity=".50"/><use href="#ridge" transform="translate(-26 -36)" opacity=".87"/><use href="#ridge" transform="translate(-16 -25)" opacity=".50"/><use href="#ridge" transform="translate(-6 -14)" opacity=".50"/><use href="#ridge" transform="translate(4 -3)" opacity=".50"/><use href="#ridge" transform="translate(14 8)" opacity=".50"/><use href="#ridge" transform="translate(24 19)" opacity=".87"/><use href="#ridge" transform="translate(34 30)" opacity=".50"/><use href="#ridge" transform="translate(44 41)" opacity=".50"/><use href="#ridge" transform="translate(54 52)" opacity=".50"/><use href="#ridge" transform="translate(64 63)" opacity=".50"/><use href="#ridge" transform="translate(74 74)" opacity=".87"/><use href="#ridge" transform="translate(84 85)" opacity=".50"/><use href="#ridge" transform="translate(94 96)" opacity=".50"/><use href="#ridge" transform="translate(104 107)" opacity=".50"/><use href="#ridge" transform="translate(114 118)" opacity=".50"/><use href="#ridge" transform="translate(124 129)" opacity=".87"/></g>
-        <g id="isoB"><use href="#hill" transform="translate(-151 -124)" opacity=".5"/><use href="#hill" transform="translate(-139 -113)" opacity=".5"/><use href="#hill" transform="translate(-127 -102)" opacity=".5"/><use href="#hill" transform="translate(-115 -91)" opacity=".9"/><use href="#hill" transform="translate(-103 -80)" opacity=".5"/><use href="#hill" transform="translate(-91 -69)" opacity=".5"/><use href="#hill" transform="translate(-79 -58)" opacity=".5"/><use href="#hill" transform="translate(-67 -47)" opacity=".5"/><use href="#hill" transform="translate(-55 -36)" opacity=".9"/><use href="#hill" transform="translate(-43 -25)" opacity=".5"/><use href="#hill" transform="translate(-31 -14)" opacity=".5"/><use href="#hill" transform="translate(-19 -3)" opacity=".5"/><use href="#hill" transform="translate(-7 8)" opacity=".5"/><use href="#hill" transform="translate(5 19)" opacity=".9"/><use href="#hill" transform="translate(17 30)" opacity=".5"/><use href="#hill" transform="translate(29 41)" opacity=".5"/><use href="#hill" transform="translate(41 52)" opacity=".5"/><use href="#hill" transform="translate(53 63)" opacity=".5"/><use href="#hill" transform="translate(65 74)" opacity=".9"/><use href="#hill" transform="translate(77 85)" opacity=".5"/><use href="#hill" transform="translate(89 96)" opacity=".5"/><use href="#hill" transform="translate(101 107)" opacity=".5"/><use href="#hill" transform="translate(113 118)" opacity=".5"/><use href="#hill" transform="translate(125 129)" opacity=".9"/></g>
-      </defs>
-      <rect fill="url(#mesh)" width="820" height="240"/>
-      <g fill="none" stroke="currentColor" stroke-width=".95"><use href="#isoA"/><use href="#isoB"/></g>
-      <g fill="none" stroke="var(--track)" stroke-width="1.5">
-        <path d="M-30 216L72 177L160 181L250 112L402 147L581 91L666 86L748 26L873 62" stroke-dasharray="4 5" />
-        <circle cx="160" cy="181" r="5" fill="var(--map)"/><circle cx="666" cy="86" r="4" fill="var(--map)"/>
-        <circle cx="666" cy="86" r="12" opacity=".4"/>
-      </g>
-    </svg>
-    <div class="mock" role="img" aria-label="今日专注卡片预览">
-      <div class="mock-head"><svg class="icon" aria-hidden="true"><use href="#ic-clock"></use></svg><b>今日专注</b><i></i><span>置顶</span><svg class="icon" aria-hidden="true"><use href="#ic-lock"></use></svg><svg class="icon" aria-hidden="true"><use href="#ic-x"></use></svg></div>
-      <div class="mock-body" aria-live="polite"><strong id="time">75 分钟</strong><span id="cycles">已完成 3 轮</span></div>
-      <span class="mock-link">打开专注 <svg class="icon" aria-hidden="true"><use href="#ic-right"></use></svg></span>
-    </div>
-  </div>
-  <figcaption><span>卡片预览</span><div class="states" role="group" aria-label="预览状态">
-    <button aria-pressed="true">有记录</button><button aria-pressed="false">无记录</button><button aria-pressed="false">专注已停用</button>
-  </div></figcaption>
-</figure>
-<h2 id="install">编译和加载<a class="anchor" href="#install" aria-label="定位到编译和加载">#</a></h2>
-<p>把示例解压到 <code>Compass<wbr>Desk.<wbr>App.<wbr>exe</code> 所在目录，<code>FocusToday</code> 文件夹与 <code>plugins</code> 同级。</p>
-<button class="download" type="button" data-project="FocusToday"><svg class="icon" aria-hidden="true"><use href="#ic-download"></use></svg>下载 FocusToday.zip</button>
-<p>在主程序所在目录打开 PowerShell，用 .NET 8 SDK 编译。</p>
-<div class="source"><div class="bar"><span><svg class="icon" aria-hidden="true"><use href="#ic-terminal"></use></svg>PowerShell</span><button type="button" class="copy" aria-label="复制 PowerShell"><svg class="icon" aria-hidden="true"><use href="#ic-copy"></use></svg><span>复制</span></button></div><pre tabindex="0"><code data-lang="ps">dotnet build .\FocusToday\FocusToday.csproj -c Release -o .\plugins\FocusToday</code></pre></div>
-<p>在「插件」页点「重载」。打开「桌面卡片」，在「插件卡片」里勾选「今日专注」。</p>
-<h2 id="project">项目文件<a class="anchor" href="#project" aria-label="定位到项目文件">#</a></h2>
-<p>示例里有三个文件。项目引用主程序旁的两个 DLL，编译时把 <code>plugin.json</code> 一起放进输出目录。</p>
-<div class="source"><div class="bar"><span><svg class="icon" aria-hidden="true"><use href="#ic-code"></use></svg>FocusToday.csproj</span><button type="button" class="copy" aria-label="复制 FocusToday.csproj"><svg class="icon" aria-hidden="true"><use href="#ic-copy"></use></svg><span>复制</span></button></div><pre tabindex="0"><code data-lang="xml" data-file="FocusToday/FocusToday.csproj">&lt;Project Sdk="Microsoft.NET.Sdk"&gt;
+
+<div class="wrap">
+  <nav id="toc" aria-label="目录">
+    <div class="sep">基础</div>
+    <a href="#overview">目录与清单</a>
+    <a href="#plugin">插件 IPlugin</a>
+    <a href="#module">模块 IWorkspaceModule</a>
+    <div class="sep">扩展接口</div>
+    <a href="#desktopcards">桌面卡片 API</a>
+    <a href="#zones-wayfinder">分区与指路源</a>
+    <a href="#services">宿主与业务服务</a>
+    <a href="#events">事件列表</a>
+    <a href="#models">数据模型与枚举</a>
+    <a href="#storage-i18n">存储、多语言与自检</a>
+    <div class="sep">示例</div>
+    <a href="#examples">完整示例</a>
+  </nav>
+
+  <main>
+    <section id="overview">
+      <h1>目录结构与 plugin.json</h1>
+      <p class="muted">扩展基于 .NET 8（<code>net8.0</code>），引用主程序目录中的 <code>CompassDesk.Contracts.dll</code> 与 <code>Serilog.dll</code>（<code>Private=false</code>），编译输出放入 <code>plugins/&lt;包名&gt;/</code>。</p>
+
+      <div class="codeblock">
+        <div class="codehead"><span>运行目录结构</span><button type="button" class="copy-btn">复制</button></div>
+        <pre><code>CompassDesk.App.exe
+CompassDesk.Contracts.dll
+Serilog.dll
+translate/
+  zh-CN.json
+  en-US.json
+data/
+  logs/
+  plugins/&lt;plugin-id&gt;/          # context.PluginDataDirectory（重载/升级保留）
+plugins/
+  &lt;YourPackage&gt;/
+    plugin.json                 # 必须位于 plugins/ 的直接子目录
+    YourPackage.dll</code></pre>
+      </div>
+
+      <p>启动按三阶段加载：① 本体核心模块 → ② <code>BuiltInModule</code>（官方模块）→ ③ <code>UserModule</code>（用户侧栏模块）与 <code>UserPlugin</code>（用户插件，按 <code>loadPriority</code> 升序，可在「插件扩展」页热重载）。</p>
+
+      <h3>PluginManifest（plugin.json 字段）</h3>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="plugin.json 字段">
+        <table>
+          <thead><tr><th scope="col">字段</th><th scope="col">类型</th><th scope="col">默认值</th><th scope="col">说明</th></tr></thead>
+          <tbody>
+            <tr><td><code>id</code></td><td>string</td><td>必填</td><td>全局唯一 ID，不能含路径分隔符，亦作为 <code>data/plugins/&lt;id&gt;/</code> 目录名。</td></tr>
+            <tr><td><code>entryAssembly</code></td><td>string</td><td>必填</td><td>当前包目录内的入口 DLL 文件名（如 <code>FocusToday.dll</code>）。</td></tr>
+            <tr><td><code>tier</code></td><td>PluginTier</td><td><code>UserPlugin</code></td><td><code>UserPlugin</code>（实现 <code>IPlugin</code>）、<code>UserModule</code>（实现 <code>IWorkspaceModule</code>）、<code>BuiltInModule</code>。</td></tr>
+            <tr><td><code>name</code></td><td>string</td><td><code>""</code></td><td>显示名称，留空时回退为 <code>id</code>。</td></tr>
+            <tr><td><code>version</code></td><td>string</td><td><code>"0.1.0"</code></td><td>扩展版本号。</td></tr>
+            <tr><td><code>author</code></td><td>string</td><td><code>"Unknown"</code></td><td>作者。</td></tr>
+            <tr><td><code>description</code></td><td>string</td><td><code>""</code></td><td>简短说明。</td></tr>
+            <tr><td><code>entryType</code></td><td>string</td><td><code>""</code></td><td><code>IPlugin</code> 实现类的完整类型名；留空时自动扫描首个公开无参构造实现类。</td></tr>
+            <tr><td><code>moduleType</code></td><td>string</td><td><code>""</code></td><td><code>IWorkspaceModule</code> 实现类的完整类型名；留空时自动扫描。</td></tr>
+            <tr><td><code>loadPriority</code></td><td>int</td><td><code>100</code></td><td>同层级加载优先级，数值越小越先加载。</td></tr>
+            <tr><td><code>minHostVersion</code></td><td>string</td><td><code>"rc0.1.0"</code></td><td>声明最低宿主版本。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="plugin">
+      <h2>插件接口（IPlugin / IPluginContext）</h2>
+      <p>命名空间：<code>CompassDesk.Contracts.Abstractions</code>。用于注册桌面卡片、向「插件扩展」页添加操作卡片、向「指路」注入搜索源或监听事件。入口类需提供公开无参构造函数。</p>
+
+      <div class="codeblock">
+        <div class="codehead"><span>IPlugin</span><button type="button" class="copy-btn">复制</button></div>
+        <pre><code>public interface IPlugin
+{
+    string Id { get; }
+    string Name { get; }
+    string Version { get; }
+    string Author { get; }
+    string Description { get; }
+    Task InitializeAsync(IPluginContext context, CancellationToken ct = default);
+    Task ShutdownAsync(CancellationToken ct = default);
+}</code></pre>
+      </div>
+
+      <h3>IPluginContext 成员</h3>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="IPluginContext 成员">
+        <table>
+          <thead><tr><th scope="col">属性</th><th scope="col">类型</th><th scope="col">说明</th></tr></thead>
+          <tbody>
+            <tr><td><code>Logger</code></td><td><code>Serilog.ILogger</code></td><td>带 <code>Plugin:&lt;Id&gt;</code> 上下文的日志记录器。</td></tr>
+            <tr><td><code>Services</code></td><td><code>IServiceLocator</code></td><td>按接口检索宿主或模块注册的单例服务。</td></tr>
+            <tr><td><code>Modules</code></td><td><code>IModuleManager</code></td><td>查询模块运行状态（调用可选模块服务前先检查 <code>IsModuleRunning</code>）。</td></tr>
+            <tr><td><code>EventBus</code></td><td><code>IEventBus</code></td><td>订阅与发布应用事件；订阅返回的 <code>IDisposable</code> 需在 <code>ShutdownAsync</code> 中释放。</td></tr>
+            <tr><td><code>DesktopCardRegistry</code></td><td><code>IDesktopCardRegistry?</code></td><td>注册桌面卡片提供方与推送内容刷新；插件卸载时宿主按插件自动清理。</td></tr>
+            <tr><td><code>WayfinderRegistry</code></td><td><code>IWayfinderRegistry?</code></td><td>注册自定义指路搜索源（<code>module.wayfinder</code> 未加载时可能为 <code>null</code>）。</td></tr>
+            <tr><td><code>ZoneContributions</code></td><td><code>IZoneContributionRegistry</code></td><td>向「插件扩展」页或自定义模块页注册条目与按钮动作。</td></tr>
+            <tr><td><code>Reminders</code></td><td><code>IReminderService?</code></td><td>提醒服务快捷属性（模块未启用时可能为 <code>null</code>）。</td></tr>
+            <tr><td><code>Focus</code></td><td><code>IFocusService?</code></td><td>专注服务快捷属性（模块未启用时可能为 <code>null</code>）。</td></tr>
+            <tr><td><code>DesktopCards</code></td><td><code>IDesktopCardService?</code></td><td>桌面卡片管理服务快捷属性（模块未启用时可能为 <code>null</code>）。</td></tr>
+            <tr><td><code>PluginDataDirectory</code></td><td><code>string</code></td><td>插件专属持久化目录 <code>data/plugins/&lt;Id&gt;/</code>（调用前已自动创建）。</td></tr>
+            <tr><td><code>HostVersion</code></td><td><code>string</code></td><td>当前宿主版本字符串（如 <code>"rc0.1.0"</code>）。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="module">
+      <h2>模块接口（IWorkspaceModule / IModuleContext）</h2>
+      <p>需要在主窗口左侧导航栏拥有独立入口、支持依赖拓扑排序、热启停与健康检查时，将 <code>plugin.json</code> 的 <code>tier</code> 设为 <code>UserModule</code> 并实现 <code>IWorkspaceModule</code>。</p>
+
+      <div class="codeblock">
+        <div class="codehead"><span>IWorkspaceModule &amp; IModuleContext</span><button type="button" class="copy-btn">复制</button></div>
+        <pre><code>public interface IWorkspaceModule
+{
+    ModuleDescriptor Descriptor { get; }
+    void ConfigureServices(IServiceRegistry services, IModuleContext context);
+    Task InitializeAsync(IModuleContext context, CancellationToken ct = default);
+    Task StartAsync(IModuleContext context, CancellationToken ct = default);
+    Task StopAsync(IModuleContext context, CancellationToken ct = default);
+    Task ShutdownAsync(IModuleContext context, CancellationToken ct = default);
+    Task&lt;ModuleHealthReport&gt; CheckHealthAsync(CancellationToken ct = default);
+}
+
+public interface IModuleContext
+{
+    IServiceLocator Services { get; }
+    IModuleManager Modules { get; }
+    IEventBus EventBus { get; }
+    IWorkspaceConfigService Config { get; }
+    ILogger Logger { get; }
+    string DataDirectory { get; }
+    string LogDirectory { get; }
+}</code></pre>
+      </div>
+
+      <ul>
+        <li><code>ConfigureServices</code>：首次启动前向 <code>IServiceRegistry</code> 注册服务；若有前置模块，写入 <code>Descriptor.Dependencies</code>。</li>
+        <li><code>StartAsync</code> / <code>StopAsync</code>：支持在「模块中心」反复热启停。界面贡献（<code>ZoneId == Descriptor.ModuleId</code>）、桌面卡片提供方与事件订阅应在 <code>StartAsync</code> 注册、<code>StopAsync</code> 撤销。</li>
+        <li><code>ShutdownAsync</code>：应用退出或扩展卸载时释放底层资源。</li>
+      </ul>
+    </section>
+
+    <section id="desktopcards">
+      <h2>桌面卡片 API（IDesktopCardRegistry）</h2>
+      <p>桌面卡片采用按需注册模式：只有插件或模块向 <code>IDesktopCardRegistry</code> 注册 <code>DesktopCardProviderRegistration</code> 后，「桌面卡片」管理页才会展示该卡片的复选框。卡片的勾选状态、坐标、宽高、置顶、锁定、毛玻璃不透明度与重命名均由宿主按 <code>CardId</code> 持久化保存。</p>
+
+      <div class="codeblock">
+        <div class="codehead"><span>IDesktopCardRegistry</span><button type="button" class="copy-btn">复制</button></div>
+        <pre><code>public interface IDesktopCardRegistry
+{
+    void RegisterProvider(DesktopCardProviderRegistration registration);
+    void UnregisterProvider(string cardId);
+    void UnregisterByOwner(string ownerId);
+    void NotifyProviderUpdated(string cardId);
+    IReadOnlyList&lt;DesktopCardProviderRegistration&gt; GetProviders();
+    DesktopCardProviderRegistration? GetProvider(string cardId);
+}</code></pre>
+      </div>
+
+      <h3>桌面卡片注册与快照模型（CompassDesk.Contracts.Models）</h3>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="桌面卡片注册与快照模型">
+        <table>
+          <thead><tr><th scope="col">类型 / 属性</th><th scope="col">类型</th><th scope="col">说明</th></tr></thead>
+          <tbody>
+            <tr><td><code>DesktopCardProviderRegistration.CardId</code></td><td><code>required string</code></td><td>卡片唯一 ID（如 <code>"card.example.focus-today"</code>），保持不变即可跨版本保留用户摆放位置。</td></tr>
+            <tr><td><code>DesktopCardProviderRegistration.OwnerId</code></td><td><code>required string</code></td><td>所属插件 <code>Id</code> 或模块 <code>ModuleId</code>。</td></tr>
+            <tr><td><code>DesktopCardProviderRegistration.GetTitle</code></td><td><code>required Func&lt;string&gt;</code></td><td>返回默认卡片标题（用户未手动重命名时使用，支持随语言切换动态取值）。</td></tr>
+            <tr><td><code>DesktopCardProviderRegistration.BuildSnapshot</code></td><td><code>required Func&lt;DesktopCardContentSnapshot&gt;</code></td><td>构建卡片当前展示内容；每次初始化及收到 <code>NotifyProviderUpdated(cardId)</code> 时调用。</td></tr>
+            <tr><td><code>DesktopCardProviderRegistration.IconGlyph</code></td><td><code>string</code></td><td>Segoe MDL2 Assets 图标字符，默认 <code>"\uE80A"</code>。</td></tr>
+            <tr><td><code>DesktopCardProviderRegistration.TargetModuleId</code></td><td><code>string?</code></td><td>点击卡片底栏跳转链接时打开的目标模块 ID（如 <code>"module.focus"</code>）。</td></tr>
+            <tr><td><code>DesktopCardProviderRegistration.DefaultWidth / DefaultHeight</code></td><td><code>double</code></td><td>初始宽高（DIP），默认 <code>300</code> / <code>280</code>（宿主范围 <code>220..1200</code> × <code>150..900</code>）。</td></tr>
+            <tr><td><code>DesktopCardProviderRegistration.DisplayOrder</code></td><td><code>int</code></td><td>列表排序权重，默认 <code>100</code>。</td></tr>
+            <tr><td><code>DesktopCardContentSnapshot.Summary</code></td><td><code>string</code></td><td>在「桌面卡片」设置页显示的摘要文本。</td></tr>
+            <tr><td><code>DesktopCardContentSnapshot.EmptyText</code></td><td><code>string</code></td><td><code>Rows</code> 为空时卡片内显示的占位说明。</td></tr>
+            <tr><td><code>DesktopCardContentSnapshot.FooterLinkText</code></td><td><code>string?</code></td><td>卡片右下角跳转文字（需同时设置 <code>TargetModuleId</code> 才会显示）。</td></tr>
+            <tr><td><code>DesktopCardContentSnapshot.Rows</code></td><td><code>IReadOnlyList&lt;DesktopCardRow&gt;</code></td><td>卡片正文条目列表。</td></tr>
+            <tr><td><code>DesktopCardRow.Title</code></td><td><code>required string</code></td><td>行主标题。</td></tr>
+            <tr><td><code>DesktopCardRow.Subtitle</code></td><td><code>string</code></td><td>行副标题（为空时自动折叠）。</td></tr>
+            <tr><td><code>DesktopCardRow.Actions</code></td><td><code>IReadOnlyList&lt;DesktopCardRowAction&gt;</code></td><td>行右侧内联操作按钮列表。</td></tr>
+            <tr><td><code>DesktopCardRowAction.Label</code></td><td><code>required string</code></td><td>按钮文字。</td></tr>
+            <tr><td><code>DesktopCardRowAction.IsPrimary</code></td><td><code>bool</code></td><td>为 <code>true</code> 时使用主题强调色渲染。</td></tr>
+            <tr><td><code>DesktopCardRowAction.ExecuteAsync</code></td><td><code>Func&lt;CancellationToken, Task&gt;?</code></td><td>点击回调；修改数据后调用 <code>NotifyProviderUpdated(cardId)</code> 即可即时刷新卡片。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="zones-wayfinder">
+      <h2>界面分区与指路源扩展</h2>
+
+      <h3>1. IZoneContributionRegistry（插件扩展页 / 动态模块页）</h3>
+      <p>当 <code>ZoneId</code> 与某个用户模块的 <code>Descriptor.ModuleId</code> 相同时，宿主自动渲染为该侧栏模块的页面；否则显示在「插件扩展」页中。</p>
+      <div class="codeblock">
+        <div class="codehead"><span>IZoneContributionRegistry &amp; ZoneContribution</span><button type="button" class="copy-btn">复制</button></div>
+        <pre><code>public interface IZoneContributionRegistry
+{
+    void RegisterContribution(ZoneContribution contribution);
+    void UnregisterByPlugin(string pluginId);
+    IReadOnlyList&lt;ZoneContribution&gt; GetContributions();
+}
+
+// CompassDesk.Contracts.Models
+public sealed class ZoneContribution
+{
+    public string ZoneId { get; init; } = "";
+    public string PluginId { get; init; } = "";
+    public string Title { get; init; } = "";
+    public string Description { get; init; } = "";
+    public string IconGlyph { get; init; } = "🧩";
+    public List&lt;PluginCardItem&gt; Items { get; init; } = new();
+    public List&lt;PluginActionDescriptor&gt; Actions { get; init; } = new();
+    public Func&lt;CancellationToken, Task&gt;? RefreshAsync { get; init; }
+}
+
+public sealed class PluginCardItem
+{
+    public string Title { get; set; } = "";
+    public string Detail { get; set; } = "";
+    public string Badge { get; set; } = "";
+    public string? TargetPath { get; set; } // 非空时提供打开/定位操作
+}
+
+public sealed class PluginActionDescriptor
+{
+    public string ActionId { get; init; } = "";
+    public string Label { get; init; } = "";
+    public string Description { get; init; } = "";
+    public Func&lt;CancellationToken, Task&lt;string&gt;&gt; ExecuteAsync { get; init; } // 返回值展示在界面提示栏
+}</code></pre>
+      </div>
+
+      <h3>2. IWayfinderRegistry / IWayfinderSource（自定义指路与搜索源）</h3>
+      <div class="codeblock">
+        <div class="codehead"><span>IWayfinderRegistry &amp; IWayfinderSource</span><button type="button" class="copy-btn">复制</button></div>
+        <pre><code>public interface IWayfinderRegistry
+{
+    void RegisterSource(IWayfinderSource source);
+    void UnregisterSource(string sourceId);
+}
+
+public interface IWayfinderSource
+{
+    string SourceId { get; }
+    string DisplayName { get; }
+    Task&lt;IReadOnlyList&lt;WayfinderEntry&gt;&gt; GetEntriesAsync(CancellationToken ct = default);
+    bool CanExecute(WayfinderEntry entry);
+    Task&lt;bool&gt; ExecuteAsync(WayfinderEntry entry, CancellationToken ct = default);
+}</code></pre>
+      </div>
+    </section>
+
+    <section id="services">
+      <h2>宿主与业务服务（CompassDesk.Contracts.Abstractions）</h2>
+      <p>所有服务均可通过 <code>context.Services.GetService&lt;T&gt;()</code>、<code>TryGetService&lt;T&gt;(out var svc)</code> 或 <code>GetRequiredService&lt;T&gt;()</code> 获取。标准模块 ID：<code>module.overview</code>、<code>module.reminders</code>、<code>module.focus</code>、<code>module.wayfinder</code>、<code>module.desktopcards</code>、<code>module.plugins</code>、<code>module.modules</code>、<code>module.diagnostics</code>、<code>module.settings</code>。</p>
+
+      <div class="table-wrap" tabindex="0" role="region" aria-label="全部服务接口与方法签名">
+        <table>
+          <thead><tr><th scope="col">接口</th><th scope="col">属性与方法签名</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><code>IServiceLocator</code></td>
+              <td>
+                <code>T? GetService&lt;T&gt;() where T : class</code><br>
+                <code>bool TryGetService&lt;T&gt;(out T? service) where T : class</code><br>
+                <code>T GetRequiredService&lt;T&gt;() where T : class</code><br>
+                <code>IReadOnlyList&lt;string&gt; GetRegisteredServiceNames()</code>
+              </td>
+            </tr>
+            <tr>
+              <td><code>IServiceRegistry</code></td>
+              <td>
+                继承 <code>IServiceLocator</code><br>
+                <code>void RegisterSingleton&lt;TService&gt;(TService instance) where TService : class</code><br>
+                <code>void Unregister&lt;TService&gt;() where TService : class</code>
+              </td>
+            </tr>
+            <tr>
+              <td><code>IReminderService</code></td>
+              <td>
+                <code>bool IsSchedulerRunning { get; }</code><br>
+                <code>IReadOnlyList&lt;ReminderItem&gt; GetAll()</code><br>
+                <code>Task&lt;ReminderItem&gt; AddAsync(string title, string description, DateTimeOffset dueAt, ReminderRepeatRule repeatRule = None, ReminderPriority priority = Normal, IEnumerable&lt;string&gt;? tags = null, CancellationToken ct = default)</code><br>
+                <code>Task&lt;bool&gt; UpdateAsync(ReminderItem item, CancellationToken ct = default)</code><br>
+                <code>Task&lt;bool&gt; DeleteAsync(string id, CancellationToken ct = default)</code><br>
+                <code>Task&lt;bool&gt; ToggleCompleteAsync(string id, CancellationToken ct = default)</code><br>
+                <code>Task&lt;bool&gt; SnoozeAsync(string id, TimeSpan duration, CancellationToken ct = default)</code><br>
+                <code>Task CheckDueRemindersAsync(CancellationToken ct = default)</code><br>
+                <code>void StartScheduler()</code> / <code>void StopScheduler()</code>
+              </td>
+            </tr>
+            <tr>
+              <td><code>IFocusService</code></td>
+              <td>
+                <code>bool IsTickerRunning { get; }</code> / <code>FocusSnapshot CurrentSnapshot { get; }</code> / <code>bool IsDndActive { get; }</code><br>
+                <code>IReadOnlyList&lt;FocusPreset&gt; GetPresets()</code> / <code>void SelectPreset(string presetId)</code><br>
+                <code>void Start(string? taskTitle = null, string? linkedReminderId = null)</code><br>
+                <code>void StartCustomFocus(int focusMinutes, int breakMinutes, string? taskTitle = null, string? linkedReminderId = null, bool suppressPopups = true)</code><br>
+                <code>void Pause()</code> / <code>void Resume()</code> / <code>void Reset()</code><br>
+                <code>Task SkipPhaseAsync(CancellationToken ct = default)</code> / <code>Task AdvanceTickAsync(TimeSpan elapsed, CancellationToken ct = default)</code><br>
+                <code>IReadOnlyList&lt;FocusSessionRecord&gt; GetHistory()</code><br>
+                <code>int GetTodayTotalMinutes()</code> / <code>int GetTodaySessionCount()</code>
+              </td>
+            </tr>
+            <tr>
+              <td><code>IWayfinderService</code></td>
+              <td>
+                <code>WayfinderIndexStatus Status { get; }</code><br>
+                <code>IReadOnlyList&lt;WayfinderEntry&gt; Search(string query, WayfinderEntryKind? kindFilter = null, int limit = 80)</code><br>
+                <code>Task&lt;int&gt; RefreshSnapshotFromSourcesAsync(CancellationToken ct = default)</code><br>
+                <code>Task RebuildIndexAsync(CancellationToken ct = default)</code><br>
+                <code>Task&lt;bool&gt; OpenEntryAsync(WayfinderEntry entry, CancellationToken ct = default)</code><br>
+                <code>bool RevealInExplorer(WayfinderEntry entry)</code><br>
+                <code>IReadOnlyList&lt;CustomWaypoint&gt; GetCustomWaypoints()</code><br>
+                <code>Task&lt;CustomWaypoint&gt; AddCustomWaypointAsync(string title, string targetPath, string category, string guideNote, IEnumerable&lt;string&gt;? keywords = null, bool pinnedToOverview = true, CancellationToken ct = default)</code><br>
+                <code>Task&lt;bool&gt; DeleteCustomWaypointAsync(string id, CancellationToken ct = default)</code><br>
+                <code>IReadOnlyList&lt;WayfinderIndexRoot&gt; GetIndexRoots()</code><br>
+                <code>Task&lt;WayfinderIndexRoot&gt; AddIndexRootAsync(string displayName, string rootPath, int maxDepth = 2, CancellationToken ct = default)</code><br>
+                <code>Task&lt;bool&gt; RemoveIndexRootAsync(string id, CancellationToken ct = default)</code><br>
+                <code>Task&lt;bool&gt; ToggleIndexRootAsync(string id, bool enabled, CancellationToken ct = default)</code><br>
+                <code>IReadOnlyList&lt;IWayfinderSource&gt; GetRegisteredSources()</code>
+              </td>
+            </tr>
+            <tr>
+              <td><code>IDesktopCardService</code></td>
+              <td>
+                <code>bool HasVisibleCards { get; }</code><br>
+                <code>IReadOnlyList&lt;DesktopCardItem&gt; GetAll()</code> / <code>DesktopCardItem? GetById(string id)</code><br>
+                <code>IReadOnlyList&lt;DesktopCardProviderRegistration&gt; GetRegisteredProviders()</code> / <code>DesktopCardProviderRegistration? GetProvider(string cardId)</code><br>
+                <code>void RegisterProvider(DesktopCardProviderRegistration registration)</code> / <code>void UnregisterProvider(string cardId)</code> / <code>void NotifyProviderUpdated(string cardId)</code><br>
+                <code>Task&lt;DesktopCardItem&gt; AddNoteCardAsync(string? title = null, string? content = null, CancellationToken ct = default)</code><br>
+                <code>Task&lt;bool&gt; UpdateCardAsync(DesktopCardItem card, CancellationToken ct = default)</code><br>
+                <code>Task&lt;bool&gt; RenameCardAsync(string id, string newTitle, CancellationToken ct = default)</code><br>
+                <code>Task&lt;bool&gt; UpdateContentAsync(string id, string content, CancellationToken ct = default)</code><br>
+                <code>Task&lt;bool&gt; SetVisibilityAsync(string id, bool isVisible, CancellationToken ct = default)</code><br>
+                <code>Task&lt;bool&gt; SetTopmostAsync(string id, bool isTopmost, CancellationToken ct = default)</code><br>
+                <code>Task&lt;bool&gt; SetLockedAsync(string id, bool isLocked, CancellationToken ct = default)</code><br>
+                <code>Task&lt;bool&gt; SetGlassOpacityAsync(string id, double opacity, CancellationToken ct = default)</code><br>
+                <code>Task&lt;bool&gt; UpdateBoundsAsync(string id, double? left, double? top, double width, double height, CancellationToken ct = default)</code><br>
+                <code>Task&lt;bool&gt; SetAllVisibleAsync(bool isVisible, CancellationToken ct = default)</code><br>
+                <code>Task&lt;bool&gt; DeleteCardAsync(string id, CancellationToken ct = default)</code>
+              </td>
+            </tr>
+            <tr>
+              <td><code>IModuleManager</code></td>
+              <td>
+                <code>void RegisterModule(IWorkspaceModule module)</code><br>
+                <code>IReadOnlyList&lt;ModuleRuntimeInfo&gt; GetAllModules()</code> / <code>IReadOnlyList&lt;ModuleRuntimeInfo&gt; GetRunningModules()</code><br>
+                <code>ModuleRuntimeInfo? GetModule(string moduleId)</code> / <code>bool IsModuleRunning(string moduleId)</code><br>
+                <code>Task&lt;ModuleOperationResult&gt; EnableAndStartModuleAsync(string moduleId, CancellationToken ct = default)</code><br>
+                <code>Task&lt;ModuleOperationResult&gt; StopAndDisableModuleAsync(string moduleId, CancellationToken ct = default)</code><br>
+                <code>Task MoveModuleAsync(string moduleId, int direction, CancellationToken ct = default)</code><br>
+                <code>Task&lt;IReadOnlyList&lt;ModuleHealthReport&gt;&gt; CheckAllHealthAsync(CancellationToken ct = default)</code><br>
+                <code>Task BootAllAsync(CancellationToken ct = default)</code> / <code>Task BootPendingModulesAsync(CancellationToken ct = default)</code><br>
+                <code>Task UnregisterModuleAsync(string moduleId, CancellationToken ct = default)</code> / <code>Task ShutdownAllAsync(CancellationToken ct = default)</code>
+              </td>
+            </tr>
+            <tr>
+              <td><code>IPluginHostService</code></td>
+              <td>
+                <code>string PrimaryPluginDirectory { get; }</code> / <code>IReadOnlyList&lt;PluginRuntimeInfo&gt; Plugins { get; }</code><br>
+                <code>Task ReloadAllAsync(CancellationToken ct = default)</code><br>
+                <code>Task SetPluginEnabledAsync(string pluginId, bool enabled, CancellationToken ct = default)</code><br>
+                <code>Task LoadBuiltInModulesAsync(CancellationToken ct = default)</code> / <code>Task LoadUserExtensionsAsync(CancellationToken ct = default)</code> / <code>Task ShutdownAsync(CancellationToken ct = default)</code>
+              </td>
+            </tr>
+            <tr>
+              <td><code>IWorkspaceConfigService</code></td>
+              <td>
+                <code>WorkspaceConfig Current { get; }</code> / <code>string DataDirectory { get; }</code><br>
+                <code>Task UpdateAsync(Action&lt;WorkspaceConfig&gt; mutator, CancellationToken ct = default)</code><br>
+                <code>Task LoadAsync(CancellationToken ct = default)</code> / <code>Task SaveAsync(CancellationToken ct = default)</code>
+              </td>
+            </tr>
+            <tr>
+              <td><code>ILocalizationService</code></td>
+              <td>
+                <code>string TranslateDirectory { get; }</code> / <code>string CurrentLanguage { get; }</code><br>
+                <code>IReadOnlyList&lt;LanguageOption&gt; AvailableLanguages { get; }</code> / <code>event Action&lt;string&gt;? LanguageChanged</code><br>
+                <code>string Get(string key)</code> / <code>bool TryGet(string key, out string value)</code> / <code>string Format(string key, params object[] args)</code><br>
+                <code>bool SetLanguage(string languageCode)</code> / <code>void ReloadAvailableLanguages()</code>
+              </td>
+            </tr>
+            <tr>
+              <td><code>IDiagnosticsService</code></td>
+              <td>
+                <code>string LogDirectory { get; }</code> / <code>event Action&lt;LogEntry&gt;? LogReceived</code><br>
+                <code>ILogger CreateZoneLogger(string zoneName)</code> / <code>ILogger CreatePluginLogger(string pluginId)</code><br>
+                <code>string GetMinimumLevel()</code> / <code>void SetMinimumLevel(string levelName)</code><br>
+                <code>IReadOnlyList&lt;LogEntry&gt; GetRecentLogs(string? levelFilter = null, string? zoneFilter = null, string? searchKeyword = null, int maxCount = 500)</code><br>
+                <code>void ClearInMemoryLogs()</code> / <code>void FlushAndClose()</code><br>
+                <code>Task ExportDiagnosticsReportAsync(string destinationPath, string? extraSummary = null, CancellationToken ct = default)</code>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="events">
+      <h2>事件总线与事件列表（CompassDesk.Contracts.Events）</h2>
+      <p><code>IEventBus</code> 提供 <code>IDisposable Subscribe&lt;TEvent&gt;(Action&lt;TEvent&gt; handler)</code> 与 <code>void Publish&lt;TEvent&gt;(TEvent evt)</code>（约束 <code>where TEvent : IAppEvent</code>）。回调在发布者所在线程同步执行，插件卸载或模块停用时必须调用返回句柄的 <code>Dispose()</code>。</p>
+
+      <div class="table-wrap" tabindex="0" role="region" aria-label="全部应用事件">
+        <table>
+          <thead><tr><th scope="col">事件类型（record : IAppEvent）</th><th scope="col">构造参数</th><th scope="col">触发时机</th></tr></thead>
+          <tbody>
+            <tr><td><code>ReminderTriggeredEvent</code></td><td><code>(ReminderItem Reminder, bool SuppressedByFocus)</code></td><td>提醒到期触发（<code>SuppressedByFocus</code> 表示是否被专注静默拦截弹窗）。</td></tr>
+            <tr><td><code>RemindersChangedEvent</code></td><td><code>()</code></td><td>提醒新增、修改、完成、延后或删除。</td></tr>
+            <tr><td><code>FocusStateChangedEvent</code></td><td><code>(FocusSnapshot Snapshot)</code></td><td>专注阶段切换、开始、暂停、继续、重置或预设变更。</td></tr>
+            <tr><td><code>FocusSessionCompletedEvent</code></td><td><code>(FocusSessionRecord Record)</code></td><td>单轮专注结束并写入历史记录。</td></tr>
+            <tr><td><code>WayfinderIndexUpdatedEvent</code></td><td><code>(WayfinderIndexStatus Status)</code></td><td>指路索引重建或从各指路源刷新完成。</td></tr>
+            <tr><td><code>DesktopCardProvidersChangedEvent</code></td><td><code>(string? CardId = null)</code></td><td>桌面卡片提供方注册或注销（<code>CardId</code> 为空表示批量变更）。</td></tr>
+            <tr><td><code>DesktopCardProviderContentChangedEvent</code></td><td><code>(string CardId)</code></td><td>调用 <code>NotifyProviderUpdated(cardId)</code> 时发出，通知对应桌面卡片重拉快照。</td></tr>
+            <tr><td><code>DesktopCardsChangedEvent</code></td><td><code>(string? ChangedCardId = null)</code></td><td>卡片可见性、标题、内容、置顶、锁定、透明度或坐标尺寸变更。</td></tr>
+            <tr><td><code>DesktopCardOpacityPreviewEvent</code></td><td><code>(string CardId, double Opacity)</code></td><td>拖动毛玻璃滑块时的实时预览事件。</td></tr>
+            <tr><td><code>ConfigChangedEvent</code></td><td><code>(WorkspaceConfig Config)</code></td><td>工作区配置保存更新。</td></tr>
+            <tr><td><code>LanguageChangedEvent</code></td><td><code>(string LanguageCode)</code></td><td>界面语言切换（如 <code>"zh-CN"</code> / <code>"en-US"</code>）。</td></tr>
+            <tr><td><code>PluginsReloadedEvent</code></td><td><code>(IReadOnlyList&lt;PluginRuntimeInfo&gt; Plugins)</code></td><td>用户扩展加载、启停或热重载完成。</td></tr>
+            <tr><td><code>ModuleStateChangedEvent</code></td><td><code>(string ModuleId, ModuleLifecycleState PreviousState, ModuleLifecycleState CurrentState, string? Reason = null)</code></td><td>模块生命周期状态改变。</td></tr>
+            <tr><td><code>ModulesOrderChangedEvent</code></td><td><code>()</code></td><td>侧栏模块顺序调整。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="models">
+      <h2>主要数据模型与枚举（CompassDesk.Contracts.Models）</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="主要数据模型与枚举">
+        <table>
+          <thead><tr><th scope="col">类型</th><th scope="col">核心成员 / 枚举值</th></tr></thead>
+          <tbody>
+            <tr><td><code>AppMetadata</code></td><td><code>ProductName = "CompassDesk"</code>, <code>DisplayVersion = "rc0.1.0"</code>, <code>VersionCode = "0.1.0-rc"</code>（位于 <code>CompassDesk.Contracts</code> 根命名空间）。</td></tr>
+            <tr><td><code>ModuleDescriptor</code></td><td><code>ModuleId</code>, <code>DisplayName</code>, <code>Version</code>, <code>Category</code>, <code>Description</code>, <code>IconGlyph</code>, <code>DefaultOrder</code>, <code>IsCoreModule</code>, <code>Dependencies</code>, <code>OptionalDependencies</code>, <code>ProvidedCapabilities</code></td></tr>
+            <tr><td><code>ModuleCategory</code></td><td><code>Core</code>, <code>Productivity</code>, <code>Navigation</code>, <code>Plugin</code>, <code>System</code></td></tr>
+            <tr><td><code>ModuleLifecycleState</code></td><td><code>Registered</code>, <code>Configured</code>, <code>Initialized</code>, <code>Running</code>, <code>Stopped</code>, <code>Disabled</code>, <code>Faulted</code></td></tr>
+            <tr><td><code>ModuleHealthReport</code></td><td><code>ModuleId</code>, <code>Status</code> (<code>Healthy</code> | <code>Degraded</code> | <code>Unhealthy</code>), <code>Summary</code>, <code>CheckedAt</code>, <code>Details</code></td></tr>
+            <tr><td><code>ReminderItem</code></td><td><code>Id</code>, <code>Title</code>, <code>Description</code>, <code>DueAt</code>, <code>RepeatRule</code> (<code>None</code> | <code>Daily</code> | <code>Weekdays</code> | <code>Weekly</code>), <code>Priority</code> (<code>Low</code> | <code>Normal</code> | <code>High</code>), <code>IsCompleted</code>, <code>CompletedAt</code>, <code>LastTriggeredAt</code>, <code>SnoozedUntil</code>, <code>Tags</code>, <code>CreatedAt</code></td></tr>
+            <tr><td><code>FocusSnapshot</code></td><td><code>Phase</code> (<code>Idle</code> | <code>Focusing</code> | <code>Paused</code> | <code>ShortBreak</code> | <code>LongBreak</code>), <code>IsPaused</code>, <code>Remaining</code>, <code>TotalDuration</code>, <code>ActivePreset</code>, <code>LinkedTaskTitle</code>, <code>LinkedReminderId</code>, <code>CompletedCycles</code>, <code>SuppressReminderPopups</code></td></tr>
+            <tr><td><code>FocusPreset</code></td><td><code>Id</code>, <code>Name</code>, <code>FocusMinutes</code>, <code>ShortBreakMinutes</code>, <code>LongBreakMinutes</code>, <code>CyclesBeforeLongBreak</code>, <code>SuppressReminderPopups</code></td></tr>
+            <tr><td><code>FocusSessionRecord</code></td><td><code>Id</code>, <code>PresetName</code>, <code>TaskTitle</code>, <code>StartedAt</code>, <code>EndedAt</code>, <code>PlannedMinutes</code>, <code>ActualMinutes</code>, <code>Completed</code></td></tr>
+            <tr><td><code>WayfinderEntry</code></td><td><code>Id</code>, <code>Title</code>, <code>Subtitle</code>, <code>TargetPath</code>, <code>Kind</code> (<code>File</code> | <code>Folder</code> | <code>Application</code> | <code>Waypoint</code> | <code>Reminder</code> | <code>Command</code> | <code>PluginRoute</code>), <code>Category</code>, <code>BreadcrumbGuide</code>, <code>GuideNote</code>, <code>Keywords</code>, <code>SourceId</code>, <code>SourceName</code>, <code>Score</code>, <code>CustomActionId</code>, <code>LastModified</code></td></tr>
+            <tr><td><code>CustomWaypoint</code></td><td><code>Id</code>, <code>Title</code>, <code>TargetPath</code>, <code>Category</code>, <code>GuideNote</code>, <code>Keywords</code>, <code>PinnedToOverview</code>, <code>CreatedAt</code></td></tr>
+            <tr><td><code>WayfinderIndexRoot</code></td><td><code>Id</code>, <code>DisplayName</code>, <code>RootPath</code>, <code>MaxDepth</code>, <code>IncludeExtensions</code>, <code>ExcludeDirectories</code>, <code>Enabled</code></td></tr>
+            <tr><td><code>WayfinderIndexStatus</code></td><td><code>IsIndexing</code>, <code>TotalIndexedEntries</code>, <code>LastIndexedAt</code>, <code>LastDurationMs</code>, <code>LastError</code></td></tr>
+            <tr><td><code>DesktopCardItem</code></td><td><code>Id</code>, <code>Title</code>, <code>Kind</code> (<code>Note</code> | <code>Provider</code>), <code>ProviderId</code>, <code>IsCustomTitle</code>, <code>Content</code>, <code>IsVisible</code>, <code>IsTopmost</code>, <code>IsLocked</code>, <code>Left</code>, <code>Top</code>, <code>Width</code>, <code>Height</code>, <code>GlassOpacity</code>, <code>Order</code>, <code>IsProviderCard</code></td></tr>
+            <tr><td><code>WorkspaceConfig</code></td><td><code>Theme</code> (<code>Dark</code> | <code>Light</code>), <code>AccentHex</code>, <code>Language</code>, <code>DefaultModuleId</code>, <code>ReminderCheckIntervalSeconds</code>, <code>ModulePreferences</code>, <code>FocusPresets</code>, <code>ActiveFocusPresetId</code>, <code>WayfinderRoots</code>, <code>MinimumLogLevel</code>, <code>DisabledPluginIds</code>, <code>ExtraPluginDirectories</code></td></tr>
+            <tr><td><code>PluginRuntimeInfo</code></td><td><code>Manifest</code>, <code>Tier</code>, <code>DirectoryPath</code>, <code>State</code> (<code>Loaded</code> | <code>Disabled</code> | <code>Failed</code>), <code>ErrorMessage</code>, <code>LoadedAt</code>, <code>RegisteredModuleId</code>, <code>ContributedZoneCount</code>, <code>ContributedSourceCount</code></td></tr>
+            <tr><td><code>LanguageOption</code></td><td><code>record LanguageOption(string Code, string DisplayName, string FilePath)</code></td></tr>
+            <tr><td><code>LogEntry</code></td><td><code>Timestamp</code>, <code>Level</code>, <code>Zone</code>, <code>PluginId</code>, <code>ThreadId</code>, <code>Message</code>, <code>Exception</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="storage-i18n">
+      <h2>JSON 原子存储、多语言与命令行自检</h2>
+
+      <h3>1. JsonFileStore（CompassDesk.Contracts.Storage）</h3>
+      <p>提供跨线程互斥、先写临时文件再原子替换的 UTF-8 JSON 读写工具，防止断电或异常退出损坏数据文件。</p>
+      <div class="codeblock">
+        <div class="codehead"><span>JsonFileStore</span><button type="button" class="copy-btn">复制</button></div>
+        <pre><code>public static class JsonFileStore
+{
+    public static readonly JsonSerializerOptions DefaultOptions;
+    public static Task&lt;T?&gt; LoadAsync&lt;T&gt;(string path, CancellationToken ct = default);
+    public static Task SaveAsync&lt;T&gt;(string path, T data, CancellationToken ct = default);
+}</code></pre>
+      </div>
+
+      <h3>2. 语言包（translate/*.json）</h3>
+      <p>宿主启动时扫描 <code>translate/</code> 下的全部 JSON 文件，每个文件顶层通过 <code>_meta</code> 声明语言代码与显示名，其余扁平键值对可通过 <code>ILocalizationService</code> 读取；订阅 <code>LanguageChangedEvent</code> 后调用 <code>NotifyProviderUpdated</code> 可即时刷新已打开的桌面卡片。</p>
+      <div class="codeblock">
+        <div class="codehead"><span>translate/zh-CN.json 示例结构</span><button type="button" class="copy-btn">复制</button></div>
+        <pre><code>{
+  "_meta": { "code": "zh-CN", "name": "简体中文" },
+  "myplugin.card.title": "今日专注",
+  "myplugin.card.minutes": "{0} 分钟"
+}</code></pre>
+      </div>
+
+      <h3>3. 命令行自检与日志排查</h3>
+      <p>日志文件位于 <code>data/logs/compassdesk-*.log</code>（纯文本）与 <code>compassdesk-*.clef</code>（Serilog 结构化日志）。可在隔离数据目录运行无界面自检验证插件是否成功加载（退出码 <code>0</code> 表示通过）：</p>
+      <div class="codeblock">
+        <div class="codehead"><span>PowerShell</span><button type="button" class="copy-btn">复制</button></div>
+        <pre><code>.\CompassDesk.App.exe --smoke-test --data-dir "$env:TEMP\cd-smoke"</code></pre>
+      </div>
+    </section>
+
+    <section id="examples">
+      <h2>完整示例</h2>
+      <p class="muted">将示例文件夹放在 <code>CompassDesk.App.exe</code> 同级目录即可直接用 .NET 8 SDK 编译到 <code>plugins/</code>，随后在「插件扩展」页点击「重新加载」生效。</p>
+
+      <h3>示例 1：桌面卡片插件（FocusToday）</h3>
+      <p>注册一张「今日专注」桌面卡片，并在每次专注完成后自动刷新时长与轮数。</p>
+      <div class="codeblock">
+        <div class="codehead"><span>编译命令</span><button type="button" class="copy-btn">复制</button></div>
+        <pre><code>dotnet build .\FocusToday\FocusToday.csproj -c Release -o .\plugins\FocusToday</code></pre>
+      </div>
+
+      <div class="codeblock">
+        <div class="codehead"><span>FocusToday/FocusToday.csproj</span><button type="button" class="copy-btn">复制</button></div>
+        <pre><code data-file="FocusToday/FocusToday.csproj">&lt;Project Sdk="Microsoft.NET.Sdk"&gt;
   &lt;PropertyGroup&gt;
     &lt;TargetFramework&gt;net8.0&lt;/TargetFramework&gt;
     &lt;ImplicitUsings&gt;enable&lt;/ImplicitUsings&gt;
@@ -374,19 +795,24 @@ html:not(.js) article + article { margin-top: 80px; }
     &lt;/Reference&gt;
     &lt;None Update="plugin.json" CopyToOutputDirectory="PreserveNewest" /&gt;
   &lt;/ItemGroup&gt;
-&lt;/Project&gt;</code></pre></div>
-<p>清单里的 <code>entryType</code> 是入口类的完整名称。改过命名空间或类名，记得一起改这里。</p>
-<div class="source"><div class="bar"><span><svg class="icon" aria-hidden="true"><use href="#ic-code"></use></svg>plugin.json</span><button type="button" class="copy" aria-label="复制 plugin.json"><svg class="icon" aria-hidden="true"><use href="#ic-copy"></use></svg><span>复制</span></button></div><pre tabindex="0"><code data-lang="json" data-file="FocusToday/plugin.json">{
+&lt;/Project&gt;</code></pre>
+      </div>
+
+      <div class="codeblock">
+        <div class="codehead"><span>FocusToday/plugin.json</span><button type="button" class="copy-btn">复制</button></div>
+        <pre><code data-file="FocusToday/plugin.json">{
   "id": "example.focus-today",
   "name": "今日专注",
   "version": "1.0.0",
   "tier": "UserPlugin",
   "entryAssembly": "FocusToday.dll",
   "entryType": "FocusToday.TodayPlugin"
-}</code></pre></div>
-<h2 id="implementation">卡片代码<a class="anchor" href="#implementation" aria-label="定位到卡片代码">#</a></h2>
-<p>每轮专注结束时，插件会收到通知。主程序再调用 <code>ReadToday</code> 读取最新统计。</p>
-<div class="source"><div class="bar"><span><svg class="icon" aria-hidden="true"><use href="#ic-code"></use></svg>TodayPlugin.cs</span><button type="button" class="copy" aria-label="复制 TodayPlugin.cs"><svg class="icon" aria-hidden="true"><use href="#ic-copy"></use></svg><span>复制</span></button></div><pre tabindex="0"><code data-lang="cs" data-file="FocusToday/TodayPlugin.cs">using CompassDesk.Contracts.Abstractions;
+}</code></pre>
+      </div>
+
+      <div class="codeblock">
+        <div class="codehead"><span>FocusToday/TodayPlugin.cs</span><button type="button" class="copy-btn">复制</button></div>
+        <pre><code data-file="FocusToday/TodayPlugin.cs">using CompassDesk.Contracts.Abstractions;
 using CompassDesk.Contracts.Events;
 using CompassDesk.Contracts.Models;
 
@@ -454,178 +880,54 @@ public sealed class TodayPlugin : IPlugin
         _subscription?.Dispose();
         return Task.CompletedTask;
     }
-}</code></pre></div>
-<h2 id="try-it">验证刷新<a class="anchor" href="#try-it" aria-label="定位到验证刷新">#</a></h2>
-<p>在「专注」页完成一轮计时。卡片里的分钟数和轮数会随之变化。想看空状态，可以在上方预览里切到「无记录」。</p>
-<p>要换成自己的数据，先改 <code>ReadToday</code> 返回的 <a href="#snapshot">行内容</a>，再把订阅换成对应的<a href="#events">事件</a>。插件没加载时，可以<a href="#debug">按 ID 查日志</a>。</p>
-</article>
-<article id="manifest">
-<h1>目录与清单</h1>
-<p class="lead">每个扩展占一个文件夹。启动或重载时，CompassDesk 会在插件目录的下一级查找 <code>plugin.json</code>。</p>
-<h2 id="layout">目录结构<a class="anchor" href="#layout" aria-label="定位到目录结构">#</a></h2>
-<div class="source"><div class="bar"><span><svg class="icon" aria-hidden="true"><use href="#ic-folder"></use></svg>安装后的目录</span><button type="button" class="copy" aria-label="复制 安装后的目录"><svg class="icon" aria-hidden="true"><use href="#ic-copy"></use></svg><span>复制</span></button></div><pre tabindex="0"><code data-lang="tree">CompassDesk.App.exe
-CompassDesk.Contracts.dll
-Serilog.dll
-tutorial.html
-translate/
-data/
-  logs/
-  plugins/
-    example.focus-today/
-plugins/
-  QuickGuide/
-  FocusToday/
-    plugin.json
-    FocusToday.dll
-    FocusToday.deps.json</code></pre></div>
-<p>如果列表里找不到插件，先看清单的位置。主程序能找到 <code>plugins/Focus<wbr>Today/plugin.<wbr>json</code>。解压时多套一层同名文件夹，扫描就会漏掉它。</p>
-<h2 id="fields">plugin.json 字段<a class="anchor" href="#fields" aria-label="定位到plugin.json 字段">#</a></h2>
-<p><code>id</code> 和 <code>entryAssembly</code> 必填。这里沿用<a href="#project">今日专注的清单</a>。</p>
-<div class="table-wrap"><table><thead><tr><th>字段</th><th>类型</th><th>用途</th></tr></thead><tbody>
-<tr><td><code>id</code></td><td>string</td><td>扩展包的唯一标识，同时也是数据目录名，例如 <code>example.<wbr>focus-today</code>。不能带路径分隔符。</td></tr>
-<tr><td><code>entryAssembly</code></td><td>string</td><td>当前文件夹里的 DLL 文件名，例如 <code>FocusToday.dll</code>。</td></tr>
-<tr><td><code>name</code></td><td>string</td><td>插件列表中的名称。省略时显示 <code>id</code>。</td></tr>
-<tr><td><code>version</code></td><td>string</td><td>扩展自己的版本号，默认 <code>0.1.0</code>。</td></tr>
-<tr><td><code>author</code></td><td>string</td><td>作者名。</td></tr>
-<tr><td><code>description</code></td><td>string</td><td>插件列表里的说明。</td></tr>
-<tr><td><code>tier</code></td><td>enum</td><td>普通插件用 <code>UserPlugin</code>（默认），侧栏模块用 <code>UserModule</code>。<code>BuiltInModule</code> 用于随程序发布的模块。</td></tr>
-<tr><td><code>entryType</code></td><td>string</td><td>实现 <code>IPlugin</code> 的类名，包含命名空间。留空时自动查找。</td></tr>
-<tr><td><code>moduleType</code></td><td>string</td><td>实现 <code>IWorkspaceModule</code> 的类名。一个 DLL 有多个入口时，写清楚要加载的类。</td></tr>
-<tr><td><code>loadPriority</code></td><td>int</td><td>同类扩展按数值从小到大加载，默认 <code>100</code>。</td></tr>
-<tr><td><code>minHostVersion</code></td><td>string</td><td>声明适用的最低版本，例如 <code>α1.1</code>。当前版本读取该字段，加载时仍以实际接口为准。</td></tr>
-</tbody></table></div>
-<h2 id="load-order">加载顺序<a class="anchor" href="#load-order" aria-label="定位到加载顺序">#</a></h2>
-<p>主程序先启动内置的五个核心模块，再加载「指路」「提醒」「专注」和「桌面卡片」。随后加载用户模块，再加载普通插件。同一类别下优先级相同的包按 ID 排序。</p>
-<p>「插件」页的「重载」会卸载并重新加载用户扩展。修改随主程序发布的模块后，需要重启 CompassDesk。</p>
-<h2 id="dependencies">程序集与数据<a class="anchor" href="#dependencies" aria-label="定位到程序集与数据">#</a></h2>
-<p><code>Compass<wbr>Desk.<wbr>Contracts.<wbr>dll</code> 和 <code>Serilog.dll</code> 由主程序提供。项目里将它们的 <code>Private</code> 设为 <code>false</code>。额外引用的库和生成的 <code>.deps.json</code> 放在插件 DLL 旁。</p>
-<p>把插件写入的内容放在 <code>context.<wbr>Plugin<wbr>Data<wbr>Directory</code>。例如「今日专注」拿到的路径是 <code>data/plugins/example.<wbr>focus-today/</code>。替换插件文件时，这个目录会保留。</p>
-</article>
-<article id="plugin">
-<h1>插件</h1>
-<p class="lead">在「插件」页放一个操作按钮，往「指路」里加一组搜索结果，或在桌面显示一张卡片，都可以从 <code>IPlugin</code> 开始。需要独立的侧栏入口时，用<a href="#module">模块</a>。</p>
-<h2 id="entry">入口类<a class="anchor" href="#entry" aria-label="定位到入口类">#</a></h2>
-<p>入口类使用公开的无参构造函数，提供 <code>Id</code>、<code>Name</code>、<code>Version</code>、<code>Author</code> 和 <code>Description</code>。让 <code>Id</code> 与清单里的 <code>id</code> 保持一致。</p>
-<p><code>InitializeAsync</code> 负责注册功能和订阅事件。卸载时，<code>ShutdownAsync</code> 负责取消订阅、停止自己创建的后台任务。通过插件上下文注册的桌面卡片、界面卡片和指路源由主程序移除。</p>
-<h2 id="action">在插件页加一个按钮<a class="anchor" href="#action" aria-label="定位到在插件页加一个按钮">#</a></h2>
-<p>把这段代码放进<a href="#implementation">示例的 InitializeAsync</a>，放在最后的 <code>return</code> 之前。重载后，「插件」页会多一个「半小时后提醒」按钮。按钮返回的字符串会显示在页面上。</p>
-<div class="source"><div class="bar"><span><svg class="icon" aria-hidden="true"><use href="#ic-code"></use></svg>TodayPlugin.cs · InitializeAsync</span><button type="button" class="copy" aria-label="复制 TodayPlugin.cs · InitializeAsync"><svg class="icon" aria-hidden="true"><use href="#ic-copy"></use></svg><span>复制</span></button></div><pre tabindex="0"><code data-lang="cs">context.ZoneContributions.RegisterContribution(new ZoneContribution
-{
-    ZoneId = "example.focus-today.break",
-    PluginId = Id,
-    Title = "休息提醒",
-    IconGlyph = "\uE823",
-    Actions =
-    [
-        new PluginActionDescriptor
-        {
-            ActionId = "break.in30",
-            Label = "半小时后提醒",
-            ExecuteAsync = async token =&gt;
-            {
-                if (!context.Modules.IsModuleRunning("module.reminders") ||
-                    context.Reminders is not { } reminders)
-                    return "提醒模块已停用";
+}</code></pre>
+      </div>
 
-                var due = DateTimeOffset.Now.AddMinutes(30);
-                await reminders.AddAsync("起身走走", "", due, ct: token);
-                return $"将在 {due:HH:mm} 提醒";
-            }
-        }
-    ]
-});</code></pre></div>
-<p>同一插件再次注册相同的 <code>ZoneId</code> 会替换原内容。需要一行可打开的文件时，在 <code>Items</code> 里填入 <code>PluginCardItem</code> 的 <code>Title</code>、<code>Detail</code> 和 <code>TargetPath</code>。</p>
-<h2 id="context">IPluginContext<a class="anchor" href="#context" aria-label="定位到IPluginContext">#</a></h2>
-<div class="table-wrap"><table><thead><tr><th>成员</th><th>用途</th></tr></thead><tbody>
-<tr><td><code>Logger</code></td><td>写入带插件 ID 的日志。<a href="#logs">查看日志</a>。</td></tr>
-<tr><td><code>Services</code></td><td>按接口查找<a href="#services">已注册的服务</a>。</td></tr>
-<tr><td><code>Modules</code></td><td>查看模块状态，例如 <code>Is<wbr>Module<wbr>Running("module.<wbr>focus")</code>。</td></tr>
-<tr><td><code>EventBus</code></td><td>用 <code>Subscribe&lt;T&gt;</code> 或 <code>Publish</code> 收发<a href="#events">事件</a>。</td></tr>
-<tr><td><code>ZoneContributions</code></td><td>注册「插件」页的内容和操作。</td></tr>
-<tr><td><code>Desktop<wbr>Card<wbr>Registry</code></td><td>注册<a href="#desktopcards">桌面卡片</a>，通知主程序刷新内容。类型为 <code>IDesktop<wbr>Card<wbr>Registry?</code>。</td></tr>
-<tr><td><code>WayfinderRegistry</code></td><td>用 <code>RegisterSource</code> 新增指路源。指路服务不可用时可能为空。</td></tr>
-<tr><td><code>Reminders / Focus / Desktop<wbr>Cards</code></td><td>分别取得 <code>IReminderService</code>、<code>IFocusService</code> 和 <code>IDesktop<wbr>Card<wbr>Service</code>，均可能为空。</td></tr>
-<tr><td><code>Plugin<wbr>Data<wbr>Directory</code></td><td>此插件的数据目录，主程序在初始化前创建。</td></tr>
-<tr><td><code>HostVersion</code></td><td>当前主程序版本，如 <code>α1.1</code>。</td></tr>
-</tbody></table></div>
-<h2 id="save">保存本地数据<a class="anchor" href="#save" aria-label="定位到保存本地数据">#</a></h2>
-<p>下面的计数包含重载。在示例里使用时，把 <code>InitializeAsync</code> 改为 <code>async Task</code>，并把方法里的 <code>return Task.<wbr>Completed<wbr>Task;</code> 改为 <code>return;</code>。<code>JsonFileStore</code> 位于 <code>Compass<wbr>Desk.<wbr>Contracts.<wbr>Storage</code>。</p>
-<div class="source"><div class="bar"><span><svg class="icon" aria-hidden="true"><use href="#ic-code"></use></svg>InitializeAsync</span><button type="button" class="copy" aria-label="复制 InitializeAsync"><svg class="icon" aria-hidden="true"><use href="#ic-copy"></use></svg><span>复制</span></button></div><pre tabindex="0"><code data-lang="cs">var path = Path.Combine(context.PluginDataDirectory, "state.json");
-int count = await JsonFileStore.LoadAsync&lt;int&gt;(path, ct);
-await JsonFileStore.SaveAsync(path, count + 1, ct);
-context.Logger.Information("插件已加载 {Count} 次", count + 1);</code></pre></div>
-</article>
-<article id="desktopcards">
-<h1>桌面卡片</h1>
-<p class="lead">在 <code>IDesktop<wbr>Card<wbr>Registry</code> 中注册卡片后，用户可以到「桌面卡片」的「插件卡片」列表里勾选它。卡片的显示状态、位置、尺寸、置顶、锁定、透明度和自定义标题都由主程序保存。</p>
-<h2 id="registration">注册卡片<a class="anchor" href="#registration" aria-label="定位到注册卡片">#</a></h2>
-<p>插件在 <code>InitializeAsync</code> 里调用 <code>context.<wbr>Desktop<wbr>Card<wbr>Registry?.<wbr>Register<wbr>Provider(.<wbr>.<wbr>.<wbr>)</code>。完整代码见<a href="#implementation">今日专注</a>。同一张卡片升级时沿用原来的 <code>CardId</code>，这样用户摆好的位置会保留。</p>
-<h3>DesktopCardProviderRegistration</h3>
-<div class="table-wrap"><table><thead><tr><th>成员</th><th>类型</th><th>用途</th></tr></thead><tbody>
-<tr><td><code>CardId</code></td><td>string</td><td>全局唯一的卡片标识，例如 <code>card.<wbr>example.<wbr>focus-today</code>。</td></tr>
-<tr><td><code>OwnerId</code></td><td>string</td><td>插件填清单中的 <code>id</code>，模块填自己的 <code>ModuleId</code>。</td></tr>
-<tr><td><code>GetTitle</code></td><td>Func&lt;string&gt;</td><td>返回默认标题。用户改过名称后，卡片会沿用自定义标题。</td></tr>
-<tr><td><code>BuildSnapshot</code></td><td>Func&lt;DesktopCardContentSnapshot&gt;</td><td>返回当前要显示的内容。主程序会多次调用，耗时的文件读取或网络请求放到后台做。</td></tr>
-<tr><td><code>IconGlyph</code></td><td>string</td><td>Segoe MDL2 Assets 的图标字符，例如 <code>"\uE916"</code>。</td></tr>
-<tr><td><code>TargetModuleId</code></td><td>string?</td><td>底部链接要打开的模块，例如 <code>module.focus</code>。</td></tr>
-<tr><td><code>Default<wbr>Width / Default<wbr>Height</code></td><td>double</td><td>初始宽高为 300 × 280，宽度范围 220–1200，高度范围 150–900。</td></tr>
-<tr><td><code>DisplayOrder</code></td><td>int</td><td>列表顺序，数值较小的排在前面，默认 <code>100</code>。</td></tr>
-</tbody></table></div>
-<h2 id="snapshot">卡片内容<a class="anchor" href="#snapshot" aria-label="定位到卡片内容">#</a></h2>
-<p><code>BuildSnapshot</code> 返回 <code>Desktop<wbr>Card<wbr>Content<wbr>Snapshot</code>。管理页显示 <code>Summary</code>，桌面窗口显示 <code>Rows</code>。没有条目时，桌面窗口改为显示 <code>EmptyText</code>。</p>
-<div class="table-wrap"><table><thead><tr><th>成员</th><th>填什么</th></tr></thead><tbody>
-<tr><td><code>FooterLinkText</code></td><td>底部链接文字。还需要在注册时填入 <code>TargetModuleId</code>。</td></tr>
-<tr><td><code>Desktop<wbr>Card<wbr>Row.<wbr>Title</code></td><td>这一行的主标题。</td></tr>
-<tr><td><code>Desktop<wbr>Card<wbr>Row.<wbr>Subtitle</code></td><td>标题下的一行小字，留空就不显示。</td></tr>
-<tr><td><code>Desktop<wbr>Card<wbr>Row.<wbr>Actions</code></td><td>这一行可以执行的操作，每个按钮对应一个 <code>Desktop<wbr>Card<wbr>Row<wbr>Action</code>。</td></tr>
-<tr><td><code>Desktop<wbr>Card<wbr>Row<wbr>Action</code></td><td><code>Label</code> 是按钮文字，<code>IsPrimary</code> 决定是否用强调色，<code>ExecuteAsync</code> 接收取消令牌并返回 <code>Task</code>。</td></tr>
-</tbody></table></div>
-<h2 id="refresh">更新数据和行内操作<a class="anchor" href="#refresh" aria-label="定位到更新数据和行内操作">#</a></h2>
-<p>例如，提醒列表里的「延后 10 分钟」可以这样写。这里的 <code>item</code> 是一条 <code>ReminderItem</code>，<code>registry</code> 是注册这张卡片时用的对象。</p>
-<div class="source"><div class="bar"><span><svg class="icon" aria-hidden="true"><use href="#ic-code"></use></svg>DesktopCardRowAction</span><button type="button" class="copy" aria-label="复制 DesktopCardRowAction"><svg class="icon" aria-hidden="true"><use href="#ic-copy"></use></svg><span>复制</span></button></div><pre tabindex="0"><code data-lang="cs">var snooze = new DesktopCardRowAction
-{
-    Label = "延后 10 分钟",
-    IsPrimary = true,
-    ExecuteAsync = async token =&gt;
-    {
-        if (context.Reminders is { } reminders &amp;&amp;
-            await reminders.SnoozeAsync(item.Id, TimeSpan.FromMinutes(10), token))
-            registry.NotifyProviderUpdated(CardId);
-    }
-};</code></pre></div>
-<p>把 <code>snooze</code> 放进这一行的 <code>Actions</code>。如果已经订阅 <code>Reminders<wbr>Changed<wbr>Event</code> 来刷新卡片，操作成功后就不用再通知一次。</p>
-<h2 id="unregister">停用和重载<a class="anchor" href="#unregister" aria-label="定位到停用和重载">#</a></h2>
-<p>插件通过 <code>context.<wbr>Desktop<wbr>Card<wbr>Registry</code> 注册后，卸载时会自动注销。模块则在 <code>StartAsync</code> 中获取 <code>IDesktop<wbr>Card<wbr>Registry</code> 并注册，在 <code>StopAsync</code> 中调用 <code>Unregister<wbr>Provider(Card<wbr>Id)</code>。</p>
-<p>用户隐藏卡片后，仍能在列表里找到它。注销卡片会把它从列表里移走。重新注册同一个 ID 后，之前的显示设置会恢复。</p>
-</article>
-<article id="module">
-<h1>侧栏模块</h1>
-<p class="lead">「工作目录」在侧栏加一个入口，列出当前的数据目录和日志目录。主程序按 <code>ZoneContribution</code> 里的内容生成页面。</p>
-<h2 id="module-setup">运行示例<a class="anchor" href="#module-setup" aria-label="定位到运行示例">#</a></h2>
-<p>用 .NET 8 SDK 编译。把示例解压到 <code>Compass<wbr>Desk.<wbr>App.<wbr>exe</code> 所在目录，在同一目录运行下面的命令。随后在「插件」页点「重载」，侧栏会出现「工作目录」。</p>
-<button class="download" type="button" data-project="WorkspacePaths"><svg class="icon" aria-hidden="true"><use href="#ic-download"></use></svg>下载 WorkspacePaths.zip</button>
-<div class="source"><div class="bar"><span><svg class="icon" aria-hidden="true"><use href="#ic-terminal"></use></svg>PowerShell</span><button type="button" class="copy" aria-label="复制 PowerShell"><svg class="icon" aria-hidden="true"><use href="#ic-copy"></use></svg><span>复制</span></button></div><pre tabindex="0"><code data-lang="ps">dotnet build .\WorkspacePaths\WorkspacePaths.csproj -c Release -o .\plugins\WorkspacePaths</code></pre></div>
-<p>项目引用和<a href="#project">今日专注</a>相同。清单里的 <code>id</code> 标识扩展包，代码里的 <code>Descriptor.<wbr>Module<wbr>Id</code> 标识模块。页面的 <code>ZoneId</code> 与后者一致。</p>
-<div class="source"><div class="bar"><span><svg class="icon" aria-hidden="true"><use href="#ic-code"></use></svg>plugin.json</span><button type="button" class="copy" aria-label="复制 plugin.json"><svg class="icon" aria-hidden="true"><use href="#ic-copy"></use></svg><span>复制</span></button></div><pre tabindex="0"><code data-lang="json" data-file="WorkspacePaths/plugin.json">{
+      <h3>示例 2：侧栏模块（WorkspacePaths）</h3>
+      <p>在主窗口左侧导航栏注册一个「工作目录」模块页，支持在「模块中心」热启停与健康检查。</p>
+      <div class="codeblock">
+        <div class="codehead"><span>编译命令</span><button type="button" class="copy-btn">复制</button></div>
+        <pre><code>dotnet build .\WorkspacePaths\WorkspacePaths.csproj -c Release -o .\plugins\WorkspacePaths</code></pre>
+      </div>
+
+      <div class="codeblock">
+        <div class="codehead"><span>WorkspacePaths/WorkspacePaths.csproj</span><button type="button" class="copy-btn">复制</button></div>
+        <pre><code data-file="WorkspacePaths/WorkspacePaths.csproj">&lt;Project Sdk="Microsoft.NET.Sdk"&gt;
+  &lt;PropertyGroup&gt;
+    &lt;TargetFramework&gt;net8.0&lt;/TargetFramework&gt;
+    &lt;ImplicitUsings&gt;enable&lt;/ImplicitUsings&gt;
+    &lt;Nullable&gt;enable&lt;/Nullable&gt;
+    &lt;EnableDynamicLoading&gt;true&lt;/EnableDynamicLoading&gt;
+  &lt;/PropertyGroup&gt;
+  &lt;ItemGroup&gt;
+    &lt;Reference Include="CompassDesk.Contracts"&gt;
+      &lt;HintPath&gt;..\CompassDesk.Contracts.dll&lt;/HintPath&gt;
+      &lt;Private&gt;false&lt;/Private&gt;
+    &lt;/Reference&gt;
+    &lt;Reference Include="Serilog"&gt;
+      &lt;HintPath&gt;..\Serilog.dll&lt;/HintPath&gt;
+      &lt;Private&gt;false&lt;/Private&gt;
+    &lt;/Reference&gt;
+    &lt;None Update="plugin.json" CopyToOutputDirectory="PreserveNewest" /&gt;
+  &lt;/ItemGroup&gt;
+&lt;/Project&gt;</code></pre>
+      </div>
+
+      <div class="codeblock">
+        <div class="codehead"><span>WorkspacePaths/plugin.json</span><button type="button" class="copy-btn">复制</button></div>
+        <pre><code data-file="WorkspacePaths/plugin.json">{
   "id": "example.workspace-paths",
   "name": "工作目录",
   "version": "1.0.0",
   "tier": "UserModule",
   "entryAssembly": "WorkspacePaths.dll",
   "moduleType": "WorkspacePaths.PathsModule"
-}</code></pre></div>
-<h2 id="module-life">启动、停用与重启<a class="anchor" href="#module-life" aria-label="定位到启动、停用与重启">#</a></h2>
-<div class="table-wrap"><table><thead><tr><th>方法</th><th>调用时机与用途</th></tr></thead><tbody>
-<tr><td><code>ConfigureServices</code></td><td>首次启动前注册单例服务。需要其他模块先启动时，在 <code>Descriptor.<wbr>Dependencies</code> 声明模块 ID。</td></tr>
-<tr><td><code>InitializeAsync</code></td><td>做一次性的初始化，例如读取配置。</td></tr>
-<tr><td><code>StartAsync</code></td><td>每次启用时注册界面、卡片和事件订阅。</td></tr>
-<tr><td><code>StopAsync</code></td><td>停用时撤销上面的注册并停止后台任务。下次启用会再次调用 <code>StartAsync</code>。</td></tr>
-<tr><td><code>ShutdownAsync</code></td><td>模块卸载或应用退出时释放长期持有的资源。</td></tr>
-<tr><td><code>CheckHealthAsync</code></td><td>按需返回 <code>ModuleHealthReport</code>，包含模块 ID、状态和摘要。</td></tr>
-</tbody></table></div>
-<h2 id="module-source">模块代码<a class="anchor" href="#module-source" aria-label="定位到模块代码">#</a></h2>
-<p>界面在 <code>StartAsync</code> 注册。这样从「模块」页停用再启用后，页面内容也能恢复。</p>
-<div class="source"><div class="bar"><span><svg class="icon" aria-hidden="true"><use href="#ic-code"></use></svg>PathsModule.cs</span><button type="button" class="copy" aria-label="复制 PathsModule.cs"><svg class="icon" aria-hidden="true"><use href="#ic-copy"></use></svg><span>复制</span></button></div><pre tabindex="0"><code data-lang="cs" data-file="WorkspacePaths/PathsModule.cs">using CompassDesk.Contracts.Abstractions;
+}</code></pre>
+      </div>
+
+      <div class="codeblock">
+        <div class="codehead"><span>WorkspacePaths/PathsModule.cs</span><button type="button" class="copy-btn">复制</button></div>
+        <pre><code data-file="WorkspacePaths/PathsModule.cs">using CompassDesk.Contracts.Abstractions;
 using CompassDesk.Contracts.Models;
 
 namespace WorkspacePaths;
@@ -681,495 +983,51 @@ public sealed class PathsModule : IWorkspaceModule
             ModuleId = Descriptor.ModuleId,
             Status = HealthStatus.Healthy
         });
-}</code></pre></div>
-<details><summary>WorkspacePaths.csproj</summary><div class="source"><div class="bar"><span><svg class="icon" aria-hidden="true"><use href="#ic-code"></use></svg>WorkspacePaths.csproj</span><button type="button" class="copy" aria-label="复制 WorkspacePaths.csproj"><svg class="icon" aria-hidden="true"><use href="#ic-copy"></use></svg><span>复制</span></button></div><pre tabindex="0"><code data-lang="xml" data-file="WorkspacePaths/WorkspacePaths.csproj">&lt;Project Sdk="Microsoft.NET.Sdk"&gt;
-  &lt;PropertyGroup&gt;
-    &lt;TargetFramework&gt;net8.0&lt;/TargetFramework&gt;
-    &lt;ImplicitUsings&gt;enable&lt;/ImplicitUsings&gt;
-    &lt;Nullable&gt;enable&lt;/Nullable&gt;
-    &lt;EnableDynamicLoading&gt;true&lt;/EnableDynamicLoading&gt;
-  &lt;/PropertyGroup&gt;
-  &lt;ItemGroup&gt;
-    &lt;Reference Include="CompassDesk.Contracts"&gt;
-      &lt;HintPath&gt;..\CompassDesk.Contracts.dll&lt;/HintPath&gt;
-      &lt;Private&gt;false&lt;/Private&gt;
-    &lt;/Reference&gt;
-    &lt;Reference Include="Serilog"&gt;
-      &lt;HintPath&gt;..\Serilog.dll&lt;/HintPath&gt;
-      &lt;Private&gt;false&lt;/Private&gt;
-    &lt;/Reference&gt;
-    &lt;None Update="plugin.json" CopyToOutputDirectory="PreserveNewest" /&gt;
-  &lt;/ItemGroup&gt;
-&lt;/Project&gt;</code></pre></div></details>
-</article>
-<article id="services">
-<h1>内置服务</h1>
-<p class="lead">插件和模块都能从 <code>context.Services</code> 按接口查找服务。接口定义在 <code>Compass<wbr>Desk.<wbr>Contracts.<wbr>Abstractions</code>。</p>
-<h2 id="lookup">查找服务<a class="anchor" href="#lookup" aria-label="定位到查找服务">#</a></h2>
-<p>下面这段代码在「指路」里搜 <code>pdf</code>，取前五条结果。停用模块后，服务实例可能还在，所以先看模块是否运行。</p>
-<div class="source"><div class="bar"><span><svg class="icon" aria-hidden="true"><use href="#ic-code"></use></svg>IWayfinderService</span><button type="button" class="copy" aria-label="复制 IWayfinderService"><svg class="icon" aria-hidden="true"><use href="#ic-copy"></use></svg><span>复制</span></button></div><pre tabindex="0"><code data-lang="cs">if (context.Modules.IsModuleRunning("module.wayfinder") &amp;&amp;
-    context.Services.GetService&lt;IWayfinderService&gt;() is { } finder)
-{
-    foreach (var hit in finder.Search("pdf", limit: 5))
-        context.Logger.Information("搜索结果 {Entry}", hit);
-}</code></pre></div>
-<p><code>Get<wbr>Service&lt;T&gt;()</code> 找不到服务时返回 <code>null</code>，<code>Try<wbr>Get<wbr>Service&lt;T&gt;(out var service)</code> 返回 <code>false</code>。缺少服务就无法工作时，用 <code>Get<wbr>Required<wbr>Service&lt;T&gt;()</code>，它会抛出异常。</p>
-<p>要看有哪些接口可用，调用 <code>Get<wbr>Registered<wbr>Service<wbr>Names()</code>。模块在 <code>ConfigureServices</code> 里拿到的 <code>IServiceRegistry</code> 还可以用 <code>Register<wbr>Singleton&lt;T&gt;(instance)</code> 注册服务，用 <code>Unregister&lt;T&gt;()</code> 注销。</p>
-<h2 id="module-services">提醒、专注和指路<a class="anchor" href="#module-services" aria-label="定位到提醒、专注和指路">#</a></h2>
-<div class="table-wrap"><table><thead><tr><th>接口</th><th>用途和常用成员</th></tr></thead><tbody>
-<tr><td><code>IReminderService</code></td><td><code>module.reminders</code> 里的提醒和调度器<br><code>GetAll</code>、<code>AddAsync</code>、<code>UpdateAsync</code>、<code>DeleteAsync</code>、<code>Toggle<wbr>Complete<wbr>Async</code>、<code>SnoozeAsync</code>、<code>IsSchedulerRunning</code></td></tr>
-<tr><td><code>IFocusService</code></td><td><code>module.focus</code> 里的计时和专注记录<br><code>CurrentSnapshot</code>、<code>IsDndActive</code>、<code>GetPresets</code>、<code>SelectPreset</code>、<code>Start</code>、<code>StartCustomFocus</code>、<code>Pause</code>、<code>Resume</code>、<code>Reset</code>、<code>SkipPhaseAsync</code>、<code>GetHistory</code>、<code>Get<wbr>Today<wbr>Total<wbr>Minutes</code>、<code>Get<wbr>Today<wbr>Session<wbr>Count</code></td></tr>
-<tr><td><code>IWayfinderService</code></td><td><code>module.wayfinder</code> 里的搜索、索引和路标<br><code>Status</code>、<code>Search</code>、<code>OpenEntryAsync</code>、<code>RevealInExplorer</code>、<code>Refresh<wbr>Snapshot<wbr>From<wbr>Sources<wbr>Async</code>、<code>RebuildIndexAsync</code>、<code>Add<wbr>Custom<wbr>Waypoint<wbr>Async</code>、<code>Delete<wbr>Custom<wbr>Waypoint<wbr>Async</code></td></tr>
-<tr><td><code>IWayfinderRegistry</code></td><td>注册或移除自定义指路源<br><code>RegisterSource</code>、<code>UnregisterSource</code></td></tr>
-</tbody></table></div>
-<p>自定义指路源实现 <code>IWayfinderSource</code>。用 <code>SourceId</code> 和 <code>DisplayName</code> 标识来源，<code>GetEntriesAsync</code> 提供索引条目。若 <code>CanExecute(entry)</code> 返回 <code>true</code>，就由这个源的 <code>ExecuteAsync</code> 处理打开操作。</p>
-<h2 id="card-services">桌面卡片与页面<a class="anchor" href="#card-services" aria-label="定位到桌面卡片与页面">#</a></h2>
-<div class="table-wrap"><table><thead><tr><th>接口</th><th>用途和常用成员</th></tr></thead><tbody>
-<tr><td><code>IDesktop<wbr>Card<wbr>Registry</code></td><td>注册<a href="#desktopcards">卡片</a>和发送刷新通知<br><code>RegisterProvider</code>、<code>GetProviders</code>、<code>GetProvider</code>、<code>UnregisterProvider</code>、<code>UnregisterByOwner</code>、<code>Notify<wbr>Provider<wbr>Updated</code></td></tr>
-<tr><td><code>IDesktop<wbr>Card<wbr>Service</code></td><td><code>module.<wbr>desktopcards</code> 里的便签和卡片设置<br><code>GetAll</code>、<code>GetById</code>、<code>Get<wbr>Registered<wbr>Providers</code>、<code>HasVisibleCards</code>、<code>AddNoteCardAsync</code>、<code>RenameCardAsync</code>、<code>UpdateContentAsync</code>、<code>SetVisibilityAsync</code>、<code>SetTopmostAsync</code>、<code>SetLockedAsync</code>、<code>Set<wbr>Glass<wbr>Opacity<wbr>Async</code>、<code>UpdateBoundsAsync</code>、<code>SetAllVisibleAsync</code>、<code>DeleteCardAsync</code></td></tr>
-<tr><td><code>IZone<wbr>Contribution<wbr>Registry</code></td><td>向<a href="#action">插件页</a>或<a href="#module-source">侧栏模块</a>添加内容<br><code>Register<wbr>Contribution</code>、<code>UnregisterByPlugin</code>、<code>GetContributions</code></td></tr>
-</tbody></table></div>
-<h2 id="host-services">主程序<a class="anchor" href="#host-services" aria-label="定位到主程序">#</a></h2>
-<div class="table-wrap"><table><thead><tr><th>接口</th><th>用途和常用成员</th></tr></thead><tbody>
-<tr><td><code>IModuleManager</code></td><td>查询模块状态，启停模块或运行健康检查<br><code>GetAllModules</code>、<code>IsModuleRunning</code>、<code>Enable<wbr>And<wbr>Start<wbr>Module<wbr>Async</code>、<code>Stop<wbr>And<wbr>Disable<wbr>Module<wbr>Async</code>、<code>Check<wbr>All<wbr>Health<wbr>Async</code></td></tr>
-<tr><td><code>IPluginHostService</code></td><td>查询扩展列表，启停或重载用户扩展<br><code>Primary<wbr>Plugin<wbr>Directory</code>、<code>Plugins</code>、<code>Set<wbr>Plugin<wbr>Enabled<wbr>Async</code>、<code>ReloadAllAsync</code></td></tr>
-<tr><td><code>IEventBus</code></td><td>收发<a href="#events">事件</a><br><code>Subscribe</code>、<code>Publish</code></td></tr>
-<tr><td><code>IWorkspace<wbr>Config<wbr>Service</code></td><td>读取和更新工作区设置。插件私有配置放在<a href="#save">插件数据目录</a><br><code>Current</code>、<code>DataDirectory</code>、<code>UpdateAsync</code></td></tr>
-<tr><td><code>ILocalization<wbr>Service</code></td><td>获取<a href="#i18n">译文</a>和当前语言<br><code>CurrentLanguage</code>、<code>Get</code>、<code>TryGet</code>、<code>Format</code>、<code>LanguageChanged</code></td></tr>
-<tr><td><code>IDiagnostics<wbr>Service</code></td><td>查看<a href="#logs">运行日志</a>，导出诊断报告<br><code>LogDirectory</code>、<code>GetRecentLogs</code>、<code>GetMinimumLevel</code>、<code>Export<wbr>Diagnostics<wbr>Report<wbr>Async</code></td></tr>
-</tbody></table></div>
-</article>
-<article id="events">
-<h1>事件</h1>
-<p class="lead">「今日专注」在每轮专注结束时更新。订阅 <code>Focus<wbr>Session<wbr>Completed<wbr>Event</code>，就能在记录写入后刷新一次卡片。</p>
-<h2 id="subscribe">订阅与取消<a class="anchor" href="#subscribe" aria-label="定位到订阅与取消">#</a></h2>
-<p>事件类型在 <code>Compass<wbr>Desk.<wbr>Contracts.<wbr>Events</code>。把订阅保存在字段里，在插件的 <code>ShutdownAsync</code> 或模块的 <code>StopAsync</code> 中释放。</p>
-<div class="source"><div class="bar"><span><svg class="icon" aria-hidden="true"><use href="#ic-code"></use></svg>TodayPlugin.cs · 摘录</span><button type="button" class="copy" aria-label="复制 TodayPlugin.cs · 摘录"><svg class="icon" aria-hidden="true"><use href="#ic-copy"></use></svg><span>复制</span></button></div><pre tabindex="0"><code data-lang="cs">private IDisposable? _subscription;
-
-// InitializeAsync
-_subscription = context.EventBus.Subscribe&lt;FocusSessionCompletedEvent&gt;(
-    _ =&gt; cards.NotifyProviderUpdated(CardId));
-
-// ShutdownAsync
-_subscription?.Dispose();</code></pre></div>
-<p><code>Publish</code> 在调用它的线程上依次执行回调。回调会占用发布者的时间。如果要改 WPF 控件，用该控件的 <code>Dispatcher</code> 切回界面线程。</p>
-<h2 id="time-events">提醒和专注<a class="anchor" href="#time-events" aria-label="定位到提醒和专注">#</a></h2>
-<div class="table-wrap"><table><thead><tr><th>事件</th><th>携带的数据</th></tr></thead><tbody>
-<tr><td><code>Reminder<wbr>Triggered<wbr>Event</code></td><td>到期的 <code>Reminder</code>。<code>SuppressedByFocus</code> 表示专注模式是否拦住了弹窗。</td></tr>
-<tr><td><code>Reminders<wbr>Changed<wbr>Event</code></td><td>无参数。调用 <code>Reminders.GetAll()</code> 读取最新列表。</td></tr>
-<tr><td><code>Focus<wbr>State<wbr>Changed<wbr>Event</code></td><td><code>Snapshot</code> 包含当前阶段和计时状态。</td></tr>
-<tr><td><code>Focus<wbr>Session<wbr>Completed<wbr>Event</code></td><td><code>Record</code> 是本轮记录，<code>Record.Completed</code> 表示是否完成。</td></tr>
-</tbody></table></div>
-<h2 id="card-events">桌面卡片<a class="anchor" href="#card-events" aria-label="定位到桌面卡片">#</a></h2>
-<div class="table-wrap"><table><thead><tr><th>事件</th><th>携带的数据</th></tr></thead><tbody>
-<tr><td><code>Desktop<wbr>Card<wbr>Providers<wbr>Changed<wbr>Event</code></td><td>注册列表有变动。<code>CardId</code> 为空时重新读取列表。</td></tr>
-<tr><td><code>Desktop<wbr>Card<wbr>Provider<wbr>Content<wbr>Changed<wbr>Event</code></td><td><code>CardId</code> 对应的卡片需要重新取内容。调用 <code>Notify<wbr>Provider<wbr>Updated</code> 即可触发。</td></tr>
-<tr><td><code>Desktop<wbr>Cards<wbr>Changed<wbr>Event</code></td><td>卡片或设置已更改。<code>ChangedCardId</code> 为空时可能有多张卡片发生变化。</td></tr>
-<tr><td><code>Desktop<wbr>Card<wbr>Opacity<wbr>Preview<wbr>Event</code></td><td><code>CardId</code> 和拖动滑块时的 <code>Opacity</code> 预览值。</td></tr>
-</tbody></table></div>
-<h2 id="app-events">索引、设置和扩展<a class="anchor" href="#app-events" aria-label="定位到索引、设置和扩展">#</a></h2>
-<div class="table-wrap"><table><thead><tr><th>事件</th><th>携带的数据</th></tr></thead><tbody>
-<tr><td><code>Wayfinder<wbr>Index<wbr>Updated<wbr>Event</code></td><td>重建或刷新后的索引状态 <code>Status</code>。</td></tr>
-<tr><td><code>ConfigChangedEvent</code></td><td>当前配置 <code>Config</code>。</td></tr>
-<tr><td><code>Language<wbr>Changed<wbr>Event</code></td><td>切换后的语言代码 <code>LanguageCode</code>。</td></tr>
-<tr><td><code>Plugins<wbr>Reloaded<wbr>Event</code></td><td>重载后的扩展列表 <code>Plugins</code>。</td></tr>
-<tr><td><code>Module<wbr>State<wbr>Changed<wbr>Event</code></td><td><code>ModuleId</code>、原状态 <code>PreviousState</code>、新状态 <code>CurrentState</code> 和可选的 <code>Reason</code>。</td></tr>
-<tr><td><code>Modules<wbr>Order<wbr>Changed<wbr>Event</code></td><td>无参数。按新顺序重新读取模块列表。</td></tr>
-</tbody></table></div>
-</article>
-<article id="i18n">
-<h1>多语言</h1>
-<p class="lead">CompassDesk 从 <code>translate/</code> 读取语言包。在「设置」里点「语言目录」就能打开这个文件夹。</p>
-<h2 id="language-files">语言包<a class="anchor" href="#language-files" aria-label="定位到语言包">#</a></h2>
-<p>同一种语言的词条写在同一个 JSON 文件里。<code>_meta.code</code> 是语言代码，<code>_meta.name</code> 是下拉列表里的名称。下面是给「今日专注」加的两条译文，合并到现有文件时保留其他词条。</p>
-<div class="source"><div class="bar"><span><svg class="icon" aria-hidden="true"><use href="#ic-code"></use></svg>translate/zh-CN.json · 节选</span><button type="button" class="copy" aria-label="复制 translate/zh-CN.json · 节选"><svg class="icon" aria-hidden="true"><use href="#ic-copy"></use></svg><span>复制</span></button></div><pre tabindex="0"><code data-lang="json">{
-  "_meta": { "code": "zh-CN", "name": "简体中文" },
-  "example.focus-today.title": "今日专注",
-  "example.focus-today.minutes": "{0} 分钟"
-}</code></pre></div>
-<div class="source"><div class="bar"><span><svg class="icon" aria-hidden="true"><use href="#ic-code"></use></svg>translate/en-US.json · 节选</span><button type="button" class="copy" aria-label="复制 translate/en-US.json · 节选"><svg class="icon" aria-hidden="true"><use href="#ic-copy"></use></svg><span>复制</span></button></div><pre tabindex="0"><code data-lang="json">{
-  "_meta": { "code": "en-US", "name": "English" },
-  "example.focus-today.title": "Focus today",
-  "example.focus-today.minutes": "{0} min"
-}</code></pre></div>
-<p>保存后，在「设置」的「语言」旁点「重载」。新加的语言会出现在下拉列表里。</p>
-<h2 id="translate">读取译文<a class="anchor" href="#translate" aria-label="定位到读取译文">#</a></h2>
-<div class="source"><div class="bar"><span><svg class="icon" aria-hidden="true"><use href="#ic-code"></use></svg>ILocalizationService</span><button type="button" class="copy" aria-label="复制 ILocalizationService"><svg class="icon" aria-hidden="true"><use href="#ic-copy"></use></svg><span>复制</span></button></div><pre tabindex="0"><code data-lang="cs">var lang = context.Services.GetRequiredService&lt;ILocalizationService&gt;();
-string title = lang.Get("example.focus-today.title");
-string duration = lang.Format("example.focus-today.minutes", 75);</code></pre></div>
-<p><code>Format</code> 会把参数填进 <code>{0}</code>、<code>{1}</code> 等占位符。当前语言里缺少词条时，主程序会查备用语言包。默认用英文包，没有英文包就用中文包，再没有就用第一个可用的语言包。</p>
-<p>两个语言包里都找不到的键，<code>Get</code> 会原样返回。要自己指定默认文字，可以用 <code>TryGet</code>。</p>
-<div class="source"><div class="bar"><span><svg class="icon" aria-hidden="true"><use href="#ic-code"></use></svg>自定义默认标题</span><button type="button" class="copy" aria-label="复制 自定义默认标题"><svg class="icon" aria-hidden="true"><use href="#ic-copy"></use></svg><span>复制</span></button></div><pre tabindex="0"><code data-lang="cs">string title = lang.TryGet("example.focus-today.title", out var text)
-    ? text : "今日专注";</code></pre></div>
-<h2 id="on-language">切换语言<a class="anchor" href="#on-language" aria-label="定位到切换语言">#</a></h2>
-<p>卡片的 <code>GetTitle</code> 和 <code>BuildSnapshot</code> 每次取值时再读取译文。插件订阅 <a href="#app-events">LanguageChangedEvent</a>，收到通知后调用 <code>cards.<wbr>Notify<wbr>Provider<wbr>Updated(Card<wbr>Id)</code>。这样切换语言时，已经打开的卡片也能更新。</p>
-</article>
-<article id="debug">
-<h1>调试与排查</h1>
-<p class="lead">插件没出现在列表里，先看目录和清单。能看到名称却加载失败，就去「日志」搜插件 ID。</p>
-<h2 id="logs">查看日志<a class="anchor" href="#logs" aria-label="定位到查看日志">#</a></h2>
-<p>用 <code>context.Logger</code> 写日志，主程序会带上插件 ID。比如「今日专注」对应的来源是 <code>Plugin:example.<wbr>focus-today</code>。</p>
-<div class="source"><div class="bar"><span><svg class="icon" aria-hidden="true"><use href="#ic-code"></use></svg>TodayPlugin.cs · InitializeAsync</span><button type="button" class="copy" aria-label="复制 TodayPlugin.cs · InitializeAsync"><svg class="icon" aria-hidden="true"><use href="#ic-copy"></use></svg><span>复制</span></button></div><pre tabindex="0"><code data-lang="cs">context.Logger.Information("卡片 {CardId} 已注册，主程序版本 {Version}",
-    CardId, context.HostVersion);</code></pre></div>
-<p>默认日志目录是 <code>data/logs/</code>。用文本编辑器打开 <code>compassdesk-*.log</code>，或按字段筛选 <code>compassdesk-*.clef</code> 里的结构化记录。</p>
-<h2 id="problems">常见问题<a class="anchor" href="#problems" aria-label="定位到常见问题">#</a></h2>
-<dl class="issues">
-<dt>点过「重载」，插件列表里还是没有</dt>
-<dd>确认 <a href="#layout">目录结构</a>。清单应在 <code>plugins/Focus<wbr>Today/plugin.<wbr>json</code>。检查 JSON 格式和 <code>id</code>，同一个 ID 只能加载一次。</dd>
-<dt>找不到程序集或入口类型</dt>
-<dd>对照实际输出的 DLL 文件名检查 <code>entryAssembly</code>。<code>entryType</code> 填完整类名，例如 <code>Focus<wbr>Today.<wbr>Today<wbr>Plugin</code>。如果报错指向第三方库，把编译输出里的依赖和 <code>.deps.json</code> 一起放进插件目录。</dd>
-<dt>插件已加载，桌面没有卡片</dt>
-<dd>在「桌面卡片」的「插件卡片」里勾选它。列表里也没有时，确认「桌面卡片」模块已启用，再查 <a href="#registration">注册代码</a> 里的 <code>CardId</code> 和 <code>OwnerId</code>。</dd>
-<dt>能看到卡片，数据没变</dt>
-<dd>确认事件回调执行了，而且传给 <code>Notify<wbr>Provider<wbr>Updated</code> 的 ID 与注册的一致。给 <code>BuildSnapshot</code> 加断点，看看它取到的值。</dd>
-<dt>重载后，同一条消息处理了好几次</dt>
-<dd>检查 <code>ShutdownAsync</code> 是否调用了每个订阅的 <code>Dispose()</code>。模块在 <code>StartAsync</code> 里订阅的事件，要在 <code>StopAsync</code> 取消。</dd>
-</dl>
-<h2 id="smoke">运行自检<a class="anchor" href="#smoke" aria-label="定位到运行自检">#</a></h2>
-<p>在 <code>Compass<wbr>Desk.<wbr>App.<wbr>exe</code> 所在目录运行下面的命令。每次自检都使用单独的临时数据目录，扩展仍从当前程序的 <code>plugins/</code> 加载。</p>
-<div class="source"><div class="bar"><span><svg class="icon" aria-hidden="true"><use href="#ic-terminal"></use></svg>PowerShell</span><button type="button" class="copy" aria-label="复制 PowerShell"><svg class="icon" aria-hidden="true"><use href="#ic-copy"></use></svg><span>复制</span></button></div><pre tabindex="0"><code data-lang="ps">$data = Join-Path $env:TEMP ("CompassDesk-" + [guid]::NewGuid())
-$app = Start-Process .\CompassDesk.App.exe -Wait -PassThru -WindowStyle Hidden `
-    -ArgumentList '--smoke-test', '--data-dir', ('"' + $data + '"')
-$app.ExitCode
-Get-ChildItem (Join-Path $data 'logs') -Filter '*.log'</code></pre></div>
-<p>退出码 <code>0</code> 表示启动自检通过。自检会核对模块数量、健康状态、扩展加载数量和日志文件。单个插件的加载结果还要在日志里按 ID 确认。</p>
-</article>
-<nav id="pages" aria-label="翻页"></nav>
-</main>
-<aside>
-  <h2>本页内容</h2>
-  <nav id="toc" aria-label="本页内容"></nav>
-</aside>
+}</code></pre>
+      </div>
+    </section>
+  </main>
 </div>
+
 <script>
-'use strict';
-const $ = (q, parent = document) => parent.querySelector(q);
-const $$ = (q, parent = document) => [...parent.querySelectorAll(q)];
-const chapters = $$('#chapters a'), articles = $$('article');
-const query = $('#query'), results = $('#results'), menu = $('#menu');
-const main = $('#main'), toc = $('#toc'), pages = $('#pages');
-const label = heading => heading.firstChild.textContent.trim();
-const theme = $('#theme');
-
-function setTheme(name) {
-  root.dataset.theme = name;
-  theme.title = name === 'dark' ? '切换到浅色' : '切换到深色';
-  theme.setAttribute('aria-label', theme.title);
-}
-setTheme(root.dataset.theme);
-theme.onclick = () => {
-  chosen = root.dataset.theme === 'dark' ? 'light' : 'dark';
-  setTheme(chosen);
-  try { localStorage.setItem('compassdesk-manual-theme', chosen); } catch {}
-};
-preferred.addEventListener('change', event => {
-  if (!chosen) setTheme(event.matches ? 'dark' : 'light');
-});
-
-function showMenu(open) {
-  menu.setAttribute('aria-expanded', String(open));
-  $('#chapters').classList.toggle('open', open);
-}
-menu.onclick = () => showMenu(menu.getAttribute('aria-expanded') !== 'true');
-document.addEventListener('pointerdown', e => {
-  if (!e.target.closest('#menu,#chapters')) showMenu(false);
-  if (!e.target.closest('.finder')) closeSearch();
-});
-
-let sectionLinks = [], currentArticle, currentLink;
-function markSection() {
-  if (!toc.offsetWidth || !sectionLinks.length) return;
-  const bottom = scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4;
-  let selected = bottom ? sectionLinks.at(-1) : sectionLinks[0];
-  if (!bottom) {
-    for (const item of sectionLinks) {
-      if (item.title.getBoundingClientRect().top > 130) break;
-      selected = item;
-    }
-  }
-  if (currentLink !== selected.link) {
-    currentLink?.removeAttribute('aria-current');
-    currentLink = selected.link;
-    currentLink.setAttribute('aria-current', 'location');
-  }
-}
-function switchArticle(article) {
-  currentArticle = article;
-  const index = articles.indexOf(article);
-  articles.forEach((page, i) => {
-    page.hidden = i !== index;
-    if (page.hidden) chapters[i].removeAttribute('aria-current');
-    else chapters[i].setAttribute('aria-current','page');
+(() => {
+  const root = document.documentElement;
+  document.getElementById('themeBtn').addEventListener('click', () => {
+    const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    root.dataset.theme = next;
+    try { localStorage.setItem('cd-doc-theme', next); } catch {}
   });
-  document.title = label($('h1', article)) + ' · CompassDesk 开发手册';
-  toc.replaceChildren();
-  sectionLinks = $$('h2', article).map(title => {
-    const link = document.createElement('a');
-    link.textContent = label(title);
-    link.href = '#' + title.id;
-    toc.append(link);
-    return {link, title};
-  });
-  pages.replaceChildren();
-  for (const offset of [-1, 1]) {
-    const next = chapters[index + offset];
-    if (!next) continue;
-    const link = document.createElement('a');
-    link.href = next.hash;
-    link.rel = offset < 0 ? 'prev' : 'next';
-    link.setAttribute('aria-label', (offset < 0 ? '上一篇 ' : '下一篇 ') + next.textContent);
-    const arrow = $('.mock-link svg').cloneNode(true);
-    link.append(next.textContent);
-    if (offset < 0) link.prepend(arrow);
-    else link.append(arrow);
-    pages.append(link);
-  }
-}
-function navigate(focus) {
-  const target = document.getElementById(location.hash.slice(1));
-  const article = target === main ? currentArticle : target?.closest('article');
-  const page = article || articles[0];
-  if (page !== currentArticle) switchArticle(page);
-  showMenu(false);
-  closeSearch();
-  if (focus) main.focus({preventScroll:true});
-  if (target?.matches('article h2')) target.scrollIntoView();
-  else window.scrollTo(0, 0);
-  markSection();
-}
-function go(hash) {
-  if (location.hash === hash) navigate(true);
-  else location.hash = hash;
-}
-document.addEventListener('click', event => {
-  const link = event.target.closest('a[href^="#"]');
-  if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-  event.preventDefault();
-  go(link.hash);
-});
-window.addEventListener('hashchange', () => navigate(true));
-window.addEventListener('scroll', markSection, {passive:true});
-window.addEventListener('resize', markSection);
 
-// Index sections once. Queries never become HTML or selectors.
-const index = [];
-articles.forEach((article, i) => {
-  let section;
-  for (const el of article.children) {
-    if (el.matches('h1,h2')) {
-      section = {hash: '#' + (el.id || article.id), page: chapters[i].textContent, title: label(el), body: ''};
-      index.push(section);
-    } else if (section && el.tagName !== 'FIGURE') {
-      const cells = el.querySelectorAll('td');
-      const text = cells.length ? Array.from(cells, cell => cell.textContent).join(' ') : el.textContent;
-      section.body += ' ' + text.replace(/\s+/g,' ').trim();
-    }
+  for (const btn of document.querySelectorAll('.copy-btn')) {
+    let timer;
+    btn.addEventListener('click', async () => {
+      const code = btn.closest('.codeblock').querySelector('code').textContent;
+      try {
+        await navigator.clipboard.writeText(code);
+        btn.textContent = '已复制';
+      } catch {
+        btn.textContent = '复制失败';
+      }
+      clearTimeout(timer);
+      timer = setTimeout(() => { btn.textContent = '复制'; }, 1500);
+    });
   }
-});
-let active = -1;
-function closeSearch() {
-  results.hidden = true;
-  query.setAttribute('aria-expanded','false');
-  query.removeAttribute('aria-activedescendant');
-  active = -1;
-}
-function choose(i, scroll) {
-  const links = results.querySelectorAll('a');
-  if (!links.length) return;
-  active = (i + links.length) % links.length;
-  links.forEach((link,j) => link.setAttribute('aria-selected', String(j === active)));
-  query.setAttribute('aria-activedescendant', links[active].id);
-  if (scroll) links[active].scrollIntoView({block:'nearest'});
-}
-function search() {
-  const key = query.value.trim().toLowerCase();
-  if (!key) { closeSearch(); return; }
-  const matches = index.map(item => {
-    const pos = item.body.toLowerCase().indexOf(key);
-    const rank = item.title.toLowerCase().includes(key) ? 0 : pos !== -1 ? 1 : -1;
-    return {item, pos, rank};
-  }).filter(m => m.rank !== -1).sort((a,b) => a.rank - b.rank);
-  results.replaceChildren();
-  query.removeAttribute('aria-activedescendant');
-  if (!matches.length) {
-    const p = document.createElement('p');
-    p.textContent = '没有匹配的内容';
-    results.append(p);
-  }
-  for (const {item, pos} of matches) {
-    const i = results.children.length;
-    const a = document.createElement('a');
-    a.href = item.hash;
-    a.id = 'result-' + i;
-    a.tabIndex = -1;
-    a.setAttribute('role','option');
-    a.textContent = item.page + ' / ' + item.title;
-    if (pos !== -1) {
-      const line = document.createElement('small');
-      const word = document.createElement('mark');
-      word.textContent = item.body.slice(pos, pos + key.length);
-      line.append((pos > 14 ? '…' : '') + item.body.substring(Math.max(pos - 14,0),pos), word, item.body.slice(pos + key.length, pos + key.length + 64));
-      a.append(line);
-    }
-    a.onmousedown = event => event.preventDefault();
-    a.onpointermove = () => { if (active !== i) choose(i); };
-    results.append(a);
-  }
-  results.hidden = false;
-  results.scrollTop = 0;
-  query.setAttribute('aria-expanded','true');
-  choose(0);
-}
-query.oninput = search;
-query.onfocus = () => { showMenu(false); search(); };
-query.addEventListener('click', () => { if (results.hidden) search(); });
-$('.finder').addEventListener('focusout', event => {
-  if (!event.currentTarget.contains(event.relatedTarget)) closeSearch();
-});
-document.addEventListener('keydown', e => {
-  if (e.isComposing) return;
-  if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') || (e.key === '/' && document.activeElement !== query && !e.ctrlKey && !e.altKey)) {
-    e.preventDefault();
-    query.focus();
-    query.select();
-  } else if (e.key === 'Escape') {
-    e.preventDefault();
-    if (document.activeElement === query) { closeSearch(); query.blur(); }
-    if (menu.getAttribute('aria-expanded') === 'true') { showMenu(false); menu.focus(); }
-  } else if (document.activeElement === query && !results.hidden) {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      choose(active + (e.key === 'ArrowDown' ? 1 : -1), true);
-    }
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      const picked = $('a[aria-selected="true"]', results);
-      if (picked) go(picked.hash);
-    }
-  }
-});
 
-const states = $$('.states button');
-states.forEach((button, i) => button.addEventListener('click', () => {
-  for (const b of states) b.setAttribute('aria-pressed', String(b === button));
-  const body = $('.mock-body');
-  body.classList.toggle('empty', i !== 0);
-  $('#time').textContent = ['75 分钟','今天还没有专注记录','专注模块已停用'][i];
-  $('#cycles').hidden = i !== 0;
-  $('.mock-link').hidden = i === 2;
-  $('.mock').setAttribute('aria-label', '今日专注，' + $('#time').textContent + (i === 0 ? '，已完成 3 轮' : ''));
-}));
-
-// Highlight text nodes only, leaving the source available for copying and export.
-const tokens = {
-  cs: /(\/\/[^\n]*)|(\$?"(?:\\.|[^"\\])*")|(\b(?:using|namespace|public|private|sealed|class|static|const|var|if|is|not|new|int|string|bool|async|await|default|null|true|false|return|get|out|foreach|in|void)\b)|(\b[A-Z]\w*\b)/g,
-  ps: /(#.*)|('.*?'|".*?")|(\b(?:dotnet|build|Join-Path|Start-Process|Get-ChildItem)\b)|(\$[\w:]+|-\w+)/g,
-  xml: /(<!--.*?-->)|("[^"]*")|(<\/?[\w.]+|\/?>)|(\w+(?==))/g,
-  json: /(\/\/[^\n]*)|("(?:\\.|[^"\\])*"(?!\s*:))|(\b(?:true|false|null|\d+)\b)|("(?:\\.|[^"\\])*"(?=\s*:))/g
-};
-const sourceText = new Map();
-for (const block of $$('pre code')) {
-  const source = block.textContent;
-  sourceText.set(block, source);
-  const pattern = tokens[block.dataset.lang];
-  if (!pattern) continue;
-  const fragment = document.createDocumentFragment();
-  let start = 0;
-  for (const token of source.matchAll(pattern)) {
-    const span = document.createElement('span');
-    span.className = token[1] ? 'comment' : token[2] ? 'str' : token[3] ? 'kw' : 'key';
-    span.textContent = token[0];
-    fragment.append(source.slice(start, token.index), span);
-    start = token.index + token[0].length;
-  }
-  fragment.append(source.slice(start));
-  block.replaceChildren(fragment);
-}
-for (const button of $$('.copy')) {
-  let reset;
-  const caption = $('span', button), icon = $('use', button);
-  caption.setAttribute('aria-live','polite');
-  button.onclick = async () => {
-    const block = $('code', button.closest('.source'));
-    let copied = false;
-    try {
-      await navigator.clipboard.writeText(sourceText.get(block));
-      copied = true;
-    } catch {
-      const selection = window.getSelection();
-      const range = document.createRange();
-      range.selectNodeContents(block);
-      selection.removeAllRanges();
-      selection.addRange(range);
-      try { copied = document.execCommand('copy'); } catch {}
-      if (copied) selection.removeAllRanges();
+  const links = [...document.querySelectorAll('#toc a')];
+  const sections = links.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+  const onScroll = () => {
+    let current = sections[0];
+    for (const s of sections) {
+      if (s.getBoundingClientRect().top <= 110) current = s;
+      else break;
     }
-    caption.textContent = copied ? '已复制' : '按 Ctrl+C';
-    button.classList.toggle('copied', copied);
-    if (copied) icon.setAttribute('href','#ic-check');
-    clearTimeout(reset);
-    reset = setTimeout(() => {
-      icon.setAttribute('href','#ic-copy');
-      caption.textContent = '复制';
-      button.classList.remove('copied');
-    }, 1800);
+    for (const a of links) {
+      a.classList.toggle('active', current && a.getAttribute('href') === '#' + current.id);
+    }
   };
-}
-
-// Store the displayed files directly in an uncompressed ZIP.
-function zipProject(project) {
-  const encoder = new TextEncoder();
-  const files = [], directory = [];
-  let offset = 0, size = 0;
-  const set = (view, at, value) => view.setUint32(at, value, true);
-  const short = (view, at, value) => view.setUint16(at, value, true);
-  for (const [block, text] of sourceText) {
-    if (!block.dataset.file?.startsWith(project + '/')) continue;
-    const name = encoder.encode(block.dataset.file), data = encoder.encode(text + '\n');
-    let crc = -1;
-    for (const b of data) {
-      crc ^= b;
-      for (let i = 0; i < 8; ++i) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
-    }
-    const local = new DataView(new ArrayBuffer(30));
-    set(local, 0, 0x04034b50);
-    short(local, 4, 20);
-    short(local, 6, 0x0800);
-    short(local, 12, 33);
-    set(local, 14, ~crc);
-    set(local, 18, data.length);
-    set(local, 22, data.length);
-    short(local, 26, name.length);
-    const entry = new DataView(new ArrayBuffer(46));
-    set(entry, 0, 0x02014b50);
-    short(entry, 4, 20);
-    new Uint8Array(entry.buffer, 6).set(new Uint8Array(local.buffer, 4));
-    set(entry, 42, offset);
-    files.push(local, name, data);
-    directory.push(entry, name);
-    size += entry.byteLength + name.length;
-    offset += local.byteLength + name.length + data.length;
-  }
-  const end = new DataView(new ArrayBuffer(22));
-  set(end, 0, 0x06054b50);
-  short(end, 8, directory.length / 2);
-  short(end, 10, directory.length / 2);
-  set(end, 12, size);
-  set(end, 16, offset);
-  return new Blob([...files, ...directory, end], {type:'application/zip'});
-}
-for (const button of $$('.download')) {
-  button.onclick = () => {
-    const link = document.createElement('a');
-    link.download = button.dataset.project + '.zip';
-    link.href = URL.createObjectURL(zipProject(button.dataset.project));
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
-  };
-}
-navigate(false);
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+})();
 </script>
 </body>
 </html>

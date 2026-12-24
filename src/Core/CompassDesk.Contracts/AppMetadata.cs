@@ -6,7 +6,7 @@ namespace CompassDesk.Contracts;
 public static class AppMetadata
 {
     public const string ProductName = "CompassDesk";
-    public const string DisplayVersion = "α1.1";
-    public const string VersionCode = "1.1.0-alpha";
+    public const string DisplayVersion = "rc0.1.0";
+    public const string VersionCode = "0.1.0-rc";
     public const string AppSubtitle = "CompassDesk";
 }

@@ -352,7 +352,7 @@ public sealed class StressTests
         Assert.True(diag.GetRecentLogs(maxCount: 5000).Count <= 2000);
         Assert.True(File.Exists(reportPath));
         var text = await File.ReadAllTextAsync(reportPath);
-        Assert.Contains("α1.1", text);
+        Assert.Contains("rc0.1.0", text);
 
         await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => diag.FlushAndClose())));
     }
@@ -614,7 +614,7 @@ public sealed class StressTests
             {
                 ModuleId = id,
                 DisplayName = id,
-                Version = "1.1.0",
+                Version = "0.1.0-rc",
                 Category = ModuleCategory.System,
                 DefaultOrder = order,
                 Dependencies = deps

@@ -3,7 +3,7 @@
     <TargetFramework>net8.0</TargetFramework>
     <RootNamespace>CompassDesk.Plugin.QuickGuide</RootNamespace>
     <EnableDynamicLoading>true</EnableDynamicLoading>
-    <Description>CompassDesk α0.1 示例外部插件：系统快捷指路与插件诊断演示</Description>
+    <Description>CompassDesk rc0.1.0 示例外部插件：系统快捷指路与插件诊断演示</Description>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Core\CompassDesk.Contracts\CompassDesk.Contracts.csproj">
